@@ -58,8 +58,8 @@ Repo: `TuxArchi/Victory-xmem-tux` (privado hasta la publicación).
 - [x] Compilar el launcher desde `launcher/`.
 - [x] Generar AppImage desde fuente (`build-appimage.sh`).
 - [x] Verificar `--check`: AMD, 8 GB, 209 GB, backend AMD.
-- [ ] Probar la interfaz en escritorio (abrir/cerrar, Ajustes).
-- [ ] Probar instalación/actualización desde el AppImage.
+- [x] Probar la interfaz en escritorio (arranque sin fallos).
+- [x] Probar instalación desde el AppImage (borrado, clonado y `VICTORY_GPU`).
 - [ ] Probar el port combinado en AMD (`setup.sh`/`run.sh doctor`).
 
 ## Fase 5 — Publicación v0.2.0
