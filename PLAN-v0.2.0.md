@@ -64,8 +64,8 @@ Repo: `TuxArchi/Victory-xmem-tux` (privado hasta la publicación).
 
 ## Fase 5 — Publicación v0.2.0
 
-- [ ] README del repo combinado (sin detalles del contenido del juego).
-- [ ] `RELEASE_NOTES.md` de v0.2.0.
+- [x] README del repo combinado (sin detalles del contenido del juego).
+- [x] `RELEASE_NOTES.md` de v0.2.0.
 - [ ] Push de `TuxArchi/Victory-xmem-tux`.
 - [ ] Release `v0.2.0` con AppImage y `SHA256SUMS`.
 - [ ] Verificar descarga y checksum.
