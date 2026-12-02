@@ -52,14 +52,14 @@ más una capa de parches. Los ports vienen de los repos oficiales:
 
 ## Fase 6 — Pruebas
 
-- [ ] Instalar AMD oficial en una carpeta limpia y aplicar el parche.
-- [ ] Verificar `git apply --check` del parche NVIDIA.
-- [ ] Probar actualización y rollback.
-- [ ] Compilar el AppImage y hacer smoke test.
+- [x] Instalar AMD oficial en una carpeta limpia y aplicar el parche.
+- [x] Verificar `git apply --check` del parche NVIDIA.
+- [x] Probar actualización y rollback.
+- [x] Compilar el AppImage y hacer smoke test.
 
 ## Fase 7 — Publicación
 
-- [ ] README GUI-only.
-- [ ] `RELEASE_NOTES.md` v0.3.0.
+- [x] README GUI-only.
+- [x] `RELEASE_NOTES.md` v0.3.0.
 - [ ] Release v0.3.0 con AppImage y `SHA256SUMS`.
 - [ ] PRs upstream del fix de Series S y del permiso de `doctor.sh`.
