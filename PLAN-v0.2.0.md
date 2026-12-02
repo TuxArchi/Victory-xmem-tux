@@ -66,9 +66,9 @@ Repo: `TuxArchi/Victory-xmem-tux` (privado hasta la publicación).
 
 - [x] README del repo combinado (sin detalles del contenido del juego).
 - [x] `RELEASE_NOTES.md` de v0.2.0.
-- [ ] Push de `TuxArchi/Victory-xmem-tux`.
-- [ ] Release `v0.2.0` con AppImage y `SHA256SUMS`.
-- [ ] Verificar descarga y checksum.
+- [x] Push de `TuxArchi/Victory-xmem-tux`.
+- [x] Release `v0.2.0` con AppImage y `SHA256SUMS`.
+- [x] Verificar descarga y checksum.
 
 ## Fase 6 — Validación NVIDIA
 
