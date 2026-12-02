@@ -332,7 +332,10 @@ pub fn choose(gpus: &[Gpu], preference: &str) -> Result<(Backend, Gpu), String> 
     let nvidia_ok = gpus
         .iter()
         .filter(|g| {
-            g.nvidia && g.vram_mb.unwrap_or(0) >= 11_000 && g.open_modules != Some(false)
+            g.nvidia
+                && g.vram_mb.unwrap_or(0) >= 11_000
+                && g.open_modules != Some(false)
+                && g.bar1_mb.map_or(true, |bar| bar > 256)
         })
         .max_by_key(|g| g.vram_mb.unwrap_or(0))
         .cloned();
@@ -351,6 +354,10 @@ pub fn choose(gpus: &[Gpu], preference: &str) -> Result<(Backend, Gpu), String> 
             Some(g) if g.vram_mb.unwrap_or(0) < 11_000 => format!(
                 "NVIDIA con {} MiB; el backend NVIDIA necesita 12 GB",
                 g.vram_mb.unwrap_or(0)
+            ),
+            Some(g) if g.bar1_mb.is_some_and(|bar| bar <= 256) => format!(
+                "NVIDIA con Resizable BAR desactivado (BAR1 {} MiB); activa Above 4G Decoding y Re-Size BAR en la BIOS",
+                g.bar1_mb.unwrap_or(0)
             ),
             Some(_) => "NVIDIA no compatible con el backend NVIDIA".to_string(),
             None => "no se encontró una GPU NVIDIA".to_string(),
@@ -869,6 +876,14 @@ mod tests {
         let mut closed = gpu("NVIDIA", false, None, true, 12 * 1024);
         closed.open_modules = Some(false);
         assert!(choose(&[closed], "nvidia").is_err());
+    }
+
+    #[test]
+    fn nvidia_needs_resizable_bar() {
+        let mut nv = gpu("NVIDIA", false, None, true, 12 * 1024);
+        nv.open_modules = Some(true);
+        nv.bar1_mb = Some(256);
+        assert!(choose(&[nv], "nvidia").is_err());
     }
 
     #[test]
