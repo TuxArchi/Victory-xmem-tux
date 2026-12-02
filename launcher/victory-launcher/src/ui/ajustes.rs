@@ -1,0 +1,439 @@
+//! Ajustes: única fuente de verdad. Todo se guarda solo.
+
+use eframe::egui::{self, RichText};
+
+use launcher_core::{detect, i18n};
+
+use crate::{theme, widgets};
+
+use super::{App, Screen};
+
+impl App {
+    pub(crate) fn screen_ajustes(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.heading(i18n::tr("Ajustes"));
+        ui.label(
+            RichText::new(i18n::tr(
+                "Se guardan solos; lo que cambies se aplica al próximo arranque",
+            ))
+            .size(theme::NOTE)
+            .color(theme::MUTED),
+        );
+        ui.add_space(12.0);
+
+        let mut changed = false;
+
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                widgets::section(ui, i18n::tr("Juego"), |ui| {
+                    widgets::setting_row(ui, "Carpeta del juego", "la carpeta de datos del juego", |ui| {
+                        ui.horizontal(|ui| {
+                            ui.monospace(
+                                self.game
+                                    .as_ref()
+                                    .map(|g| g.display().to_string())
+                                    .unwrap_or_else(|| "sin elegir".into()),
+                            );
+                            if ui.button(i18n::tr("Cambiar…")).clicked() {
+                                self.choose_game();
+                            }
+                        });
+                    });
+
+                    widgets::setting_row(ui, "Idioma del juego", "LANG/LC_ALL en run.conf", |ui| {
+                        let mut lang = self.lang;
+                        egui::ComboBox::from_id_salt("idioma_juego")
+                            .selected_text(match lang {
+                                i18n::Lang::Es => "Español",
+                                i18n::Lang::En => "English",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut lang, i18n::Lang::Es, "Español");
+                                ui.selectable_value(&mut lang, i18n::Lang::En, "English");
+                            });
+                        if lang != self.lang {
+                            self.lang = lang;
+                            i18n::set(lang);
+                            changed = true;
+                        }
+                    });
+
+                    widgets::setting_row(ui, "Perfil de consola", "el plan de memoria del título", |ui| {
+                        let mut console = self.console.clone();
+                        egui::ComboBox::from_id_salt("consola")
+                            .selected_text(if console == "series-s" { "Series S" } else { "Series X" })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut console, "series-x".into(), "Series X");
+                                ui.selectable_value(&mut console, "series-s".into(), "Series S");
+                            });
+                        if console != self.console {
+                            self.console = console;
+                            changed = true;
+                        }
+                    });
+
+                    widgets::setting_row(ui, "Resolución de salida", "VICTORY_OUTPUT (modos del título)", |ui| {
+                        egui::ComboBox::from_id_salt("resolucion")
+                            .selected_text(output_label(&self.output))
+                            .show_ui(ui, |ui| {
+                                for value in launcher_core::fsr::OUTPUTS {
+                                    if ui
+                                        .selectable_label(self.output == value, output_label(value))
+                                        .clicked()
+                                    {
+                                        self.output = value.to_string();
+                                        changed = true;
+                                    }
+                                }
+                                if ui
+                                    .selectable_label(self.output == "native", "nativa")
+                                    .clicked()
+                                {
+                                    self.output = "native".to_string();
+                                    changed = true;
+                                }
+                            });
+                    });
+
+                    if self.console == "series-s"
+                        && matches!(self.output.as_str(), "2560x1440" | "3840x2160")
+                    {
+                        ui.label(
+                            RichText::new("▲ el perfil Series S está pensado para 1080p (pool de 82 MiB)")
+                                .size(theme::NOTE)
+                                .color(theme::WARN),
+                        );
+                    } else if self.output == "3840x2160" && !self.fsr4 {
+                        ui.label(
+                            RichText::new("▲ 4K sin FSR 4 en RDNA2 de 8 GB puede ir muy justo")
+                                .size(theme::NOTE)
+                                .color(theme::WARN),
+                        );
+                    }
+
+                    widgets::setting_row(ui, "Ray tracing", "BVH; RDNA2 suele ir mejor sin él", |ui| {
+                        if ui.checkbox(&mut self.rt, i18n::tr("activado")).changed() {
+                            changed = true;
+                        }
+                    });
+
+                    if self.console == "series-s" {
+                        let rdna = self
+                            .selected
+                            .as_ref()
+                            .filter(|(kind, _)| *kind == detect::Backend::Amd)
+                            .and_then(|(_, gpu)| gpu.rdna);
+                        if matches!(rdna, Some(1) | Some(2)) {
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(
+                                    "▲ Series S aborta en System Init en RDNA2 (issue #66); usa Series X",
+                                )
+                                .size(theme::NOTE)
+                                .color(theme::WARN),
+                            );
+                        }
+                    }
+                });
+
+                ui.add_space(10.0);
+                widgets::section(ui, i18n::tr("GPU"), |ui| {
+                    widgets::setting_row(
+                        ui,
+                        "Backend",
+                        "Automático elige AMD RDNA2+ o NVIDIA RTX de 12 GB",
+                        |ui| {
+                            let mut backend = self.backend.clone();
+                            egui::ComboBox::from_id_salt("backend")
+                                .selected_text(match backend.as_str() {
+                                    "amd" => "AMD (RADV)",
+                                    "nvidia" => "NVIDIA (um-layer)",
+                                    _ => "Automático",
+                                })
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut backend, "auto".into(), "Automático");
+                                    ui.selectable_value(&mut backend, "amd".into(), "AMD (RADV)");
+                                    ui.selectable_value(
+                                        &mut backend,
+                                        "nvidia".into(),
+                                        "NVIDIA (um-layer)",
+                                    );
+                                });
+                            if backend != self.backend {
+                                self.backend = backend;
+                                self.refresh();
+                                changed = true;
+                            }
+                        },
+                    );
+                    match (&self.selected, &self.selection_error) {
+                        (Some((kind, gpu)), _) => {
+                            let vram = gpu
+                                .vram_mb
+                                .map(|m| format!("{:.0} GB", m as f64 / 1024.0))
+                                .unwrap_or_else(|| "—".into());
+                            let detail = match kind {
+                                detect::Backend::Amd => format!(
+                                    "{} · RDNA{} · {vram}",
+                                    gpu.name,
+                                    gpu.rdna.unwrap_or(0)
+                                ),
+                                detect::Backend::Nvidia => format!(
+                                    "{} · {vram} · driver {}",
+                                    gpu.name,
+                                    gpu.driver.as_deref().unwrap_or("—")
+                                ),
+                            };
+                            ui.label(
+                                RichText::new(detail).size(theme::NOTE).color(theme::MUTED),
+                            );
+                        }
+                        (None, Some(err)) => {
+                            ui.label(
+                                RichText::new(err.as_str())
+                                    .size(theme::NOTE)
+                                    .color(theme::FAIL),
+                            );
+                        }
+                        _ => {}
+                    }
+                    if ui.button("Volver a detectar").clicked() {
+                        self.refresh();
+                    }
+                    if self.installed() {
+                        ui.label(
+                            RichText::new(
+                                "al cambiar de backend, vuelve a ejecutar Instalar / reparar",
+                            )
+                            .size(theme::NOTE)
+                            .color(theme::WARN),
+                        );
+                    }
+                });
+
+                ui.add_space(10.0);
+                widgets::section(ui, i18n::tr("Imagen"), |ui| {
+                    let series_s = self.console == "series-s";
+                    widgets::setting_row(
+                        ui,
+                        "FSR 4",
+                        if series_s {
+                            "en Series S sirve el upscaler del título (sin modos del SDK)"
+                        } else {
+                            "escala la imagen; se instala en Mantenimiento"
+                        },
+                        |ui| {
+                            if ui.checkbox(&mut self.fsr4, i18n::tr("activado")).changed() {
+                                changed = true;
+                            }
+                            if !self.port_dir.join("deps/fsr4/amd_fidelityfx_upscaler_dx12.dll").is_file() {
+                                ui.label(
+                                    RichText::new("▲ falta instalarlo (Mantenimiento → FSR 4)")
+                                        .size(theme::NOTE)
+                                        .color(theme::WARN),
+                                );
+                            }
+                        },
+                    );
+
+                    widgets::setting_row(ui, "Preset", "calidad y esfuerzo", |ui| {
+                        let enabled = self.fsr4;
+                        ui.add_enabled_ui(enabled, |ui| {
+                            egui::ComboBox::from_id_salt("preset")
+                                .selected_text(launcher_core::fsr::preset_label(&self.fsr_preset))
+                                .show_ui(ui, |ui| {
+                                    for preset in launcher_core::fsr::PRESETS {
+                                        if ui
+                                            .selectable_label(
+                                                self.fsr_preset == preset,
+                                                launcher_core::fsr::preset_label(preset),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.fsr_preset = preset.to_string();
+                                            changed = true;
+                                        }
+                                    }
+                                });
+                        });
+                        if enabled {
+                            if let Some(out) = launcher_core::fsr::parse_output(&self.output) {
+                                let render = launcher_core::fsr::render_size(
+                                    &self.console,
+                                    &self.fsr_preset,
+                                    out,
+                                );
+                                ui.label(
+                                    RichText::new(format!(
+                                        "render {}×{} de {}×{}",
+                                        render.0, render.1, out.0, out.1
+                                    ))
+                                    .size(theme::NOTE)
+                                    .color(theme::MUTED),
+                                );
+                            }
+                        } else {
+                            ui.label(
+                                RichText::new(i18n::tr("requiere FSR 4"))
+                                    .size(theme::NOTE)
+                                    .color(theme::MUTED),
+                            );
+                        }
+                    });
+
+                    if series_s {
+                        ui.label(
+                            RichText::new(
+                                "En Series S el preset ajusta la escala del upscaler del título; no baja de 2/3.",
+                            )
+                            .size(theme::NOTE)
+                            .color(theme::MUTED),
+                        );
+                    }
+
+                    widgets::setting_row(ui, "Generación de fotogramas", "x2; necesita FSR 4", |ui| {
+                        let enabled = self.fsr4 && !series_s;
+                        ui.add_enabled_ui(enabled, |ui| {
+                            if ui.checkbox(&mut self.frame_gen, i18n::tr("activada")).changed() {
+                                changed = true;
+                            }
+                        });
+                        if series_s {
+                            ui.label(
+                                RichText::new("no aplica en Series S")
+                                    .size(theme::NOTE)
+                                    .color(theme::MUTED),
+                            );
+                        } else if !self.fsr4 {
+                            ui.label(
+                                RichText::new(i18n::tr("requiere FSR 4"))
+                                    .size(theme::NOTE)
+                                    .color(theme::MUTED),
+                            );
+                        }
+                    });
+                });
+
+                ui.add_space(10.0);
+                widgets::section(ui, i18n::tr("Comportamiento"), |ui| {
+                    widgets::setting_row(ui, "Cerrar al jugar", "el juego sigue en su propio scope", |ui| {
+                        if ui.checkbox(&mut self.close_on_play, i18n::tr("cerrar el lanzador al jugar")).changed() {
+                            changed = true;
+                        }
+                    });
+                    widgets::setting_row(ui, "Precompilar al instalar", "shaders y pipelines tras compilar", |ui| {
+                        if ui.checkbox(&mut self.auto_prepare, i18n::tr("precompilar la caché")).changed() {
+                            changed = true;
+                        }
+                    });
+                });
+
+                ui.add_space(10.0);
+                widgets::section(ui, i18n::tr("Interfaz"), |ui| {
+                    widgets::setting_row(ui, "Idioma", "de la interfaz", |ui| {
+                        let mut lang = self.lang;
+                        egui::ComboBox::from_id_salt("idioma_ui")
+                            .selected_text(match lang {
+                                i18n::Lang::Es => "Español",
+                                i18n::Lang::En => "English",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut lang, i18n::Lang::Es, "Español");
+                                ui.selectable_value(&mut lang, i18n::Lang::En, "English");
+                            });
+                        if lang != self.lang {
+                            self.lang = lang;
+                            i18n::set(lang);
+                            changed = true;
+                        }
+                    });
+                    widgets::setting_row(ui, "Escala", "tamaño de la interfaz", |ui| {
+                        let mut zoom = self.settings.zoom.clamp(0.85, 1.4);
+                        if ui
+                            .add(egui::Slider::new(&mut zoom, 0.85..=1.4).step_by(0.05))
+                            .changed()
+                        {
+                            self.settings.zoom = zoom;
+                            ui.ctx().set_zoom_factor(zoom);
+                            changed = true;
+                        }
+                    });
+                    widgets::setting_row(ui, "Versiones", "", |ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "mesa {} · vkd3d {} · lanzador {}",
+                                self.versions.mesa.as_deref().unwrap_or("—"),
+                                self.versions.vkd3d.as_deref().unwrap_or("—"),
+                                self.versions.launcher
+                            ))
+                            .size(theme::NOTE)
+                            .color(theme::MUTED),
+                        );
+                    });
+                });
+
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui.button(i18n::tr("Exportar diagnóstico")).clicked() {
+                        self.export_report();
+                    }
+                    if widgets::danger(ui, "Restaurar valores").clicked() {
+                        self.reset_defaults();
+                    }
+                    if ui.button(i18n::tr("Mantenimiento")).clicked() {
+                        self.screen = Screen::Mantenimiento;
+                    }
+                });
+            });
+
+        if changed {
+            self.save();
+            self.say("ajustes guardados", false);
+        }
+    }
+
+    fn export_report(&mut self) {
+        let text = launcher_core::report::text(&self.port_dir, self.game.as_deref());
+        if let Some(path) = rfd::FileDialog::new()
+            .set_file_name("victory-diagnostico.txt")
+            .save_file()
+        {
+            match std::fs::write(&path, text) {
+                Ok(()) => self.say(format!("informe guardado en {}", path.display()), false),
+                Err(err) => self.say(format!("no pude guardar el informe: {err}"), true),
+            }
+        }
+    }
+
+    fn reset_defaults(&mut self) {
+        let (rdna, kind) = self
+            .selected
+            .as_ref()
+            .map(|(kind, gpu)| (gpu.rdna, Some(*kind)))
+            .unwrap_or((None, None));
+        let (console, output, rt) = launcher_core::config::defaults_for_gpu(kind, rdna);
+        self.console = console.to_string();
+        self.output = output.to_string();
+        self.rt = rt;
+        self.close_on_play = true;
+        self.auto_prepare = true;
+        self.fsr4 = false;
+        self.frame_gen = false;
+        self.settings.zoom = 1.0;
+        self.save();
+        self.say("valores restaurados", false);
+    }
+}
+
+fn output_label(value: &str) -> &'static str {
+    match value {
+        "1280x720" => "1280×720",
+        "1664x936" => "1664×936",
+        "1920x1080" => "1920×1080",
+        "2560x1440" => "2560×1440",
+        "3840x2160" => "3840×2160",
+        "native" => "nativa",
+        _ => "elegir…",
+    }
+}

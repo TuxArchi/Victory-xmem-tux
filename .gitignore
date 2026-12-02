@@ -84,3 +84,7 @@ Thumbs.db
 /fix/
 *.log
 vkd3d-proton.cache*
+
+# Launcher build artifacts
+/Victory-Launcher-*.AppImage
+/dist/

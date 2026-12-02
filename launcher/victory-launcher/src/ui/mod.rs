@@ -1,0 +1,915 @@
+//! Estado de la aplicación, barra lateral, barra de estado y avisos.
+
+mod ajustes;
+mod inicio;
+mod mantenimiento;
+mod partidas;
+mod registro;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, Align2, RichText};
+
+use launcher_core::detect::Report;
+use launcher_core::settings::Settings;
+use launcher_core::version::Versions;
+use launcher_core::{config, deps, detect, dump, fsr, i18n, runner, updater};
+
+use crate::job::{spawn_detached, Job};
+use crate::{theme, widgets};
+
+pub const REPO_URL: &str = "https://github.com/TuxArchi/Victory-xmem-tux";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+    Inicio,
+    Partidas,
+    Mantenimiento,
+    Registro,
+    Ajustes,
+}
+
+impl Screen {
+    fn label(self) -> &'static str {
+        i18n::tr(match self {
+            Screen::Inicio => "Inicio",
+            Screen::Partidas => "Partidas",
+            Screen::Mantenimiento => "Mantenimiento",
+            Screen::Registro => "Registro",
+            Screen::Ajustes => "Ajustes",
+        })
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Screen::Inicio => theme::ICON_HOME,
+            Screen::Partidas => theme::ICON_SAVES,
+            Screen::Mantenimiento => theme::ICON_TOOLS,
+            Screen::Registro => theme::ICON_LOGS,
+            Screen::Ajustes => theme::ICON_SETTINGS,
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Screen::Inicio => "inicio",
+            Screen::Partidas => "partidas",
+            Screen::Mantenimiento => "mantenimiento",
+            Screen::Registro => "registro",
+            Screen::Ajustes => "ajustes",
+        }
+    }
+
+    fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "inicio" => Some(Screen::Inicio),
+            "partidas" => Some(Screen::Partidas),
+            "mantenimiento" => Some(Screen::Mantenimiento),
+            "registro" => Some(Screen::Registro),
+            "ajustes" => Some(Screen::Ajustes),
+            _ => None,
+        }
+    }
+}
+
+struct Toast {
+    text: String,
+    error: bool,
+    at: Instant,
+}
+
+/// Paso pendiente de la cola de instalación.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Deps,
+    Clone,
+    Build,
+    Prepare,
+}
+
+pub struct App {
+    screen: Screen,
+    port_dir: PathBuf,
+    game: Option<PathBuf>,
+    report: Report,
+    missing: Vec<deps::Tool>,
+    versions: Versions,
+    settings: Settings,
+    job: Option<Job>,
+    job_reported: bool,
+    queue: Vec<Step>,
+    toasts: Vec<Toast>,
+
+    // Ajustes en edición (se guardan solos).
+    console: String,
+    output: String,
+    rt: bool,
+    close_on_play: bool,
+    auto_prepare: bool,
+    fsr4: bool,
+    fsr_preset: String,
+    frame_gen: bool,
+    lang: i18n::Lang,
+    backend: String,
+    selected: Option<(detect::Backend, detect::Gpu)>,
+    selection_error: Option<String>,
+
+    // Registro
+    log_filter: String,
+    log_errors: bool,
+    log_text: String,
+
+    // Cierre diferido tras lanzar el juego.
+    close_at: Option<Instant>,
+    last_geometry: Instant,
+
+    // Actualizaciones (se consultan en segundo plano).
+    update: Option<updater::Info>,
+    update_error: Option<String>,
+    update_rx: Option<std::sync::mpsc::Receiver<Result<Option<updater::Info>, String>>>,
+    update_checked: bool,
+}
+
+impl App {
+    pub fn new(port_dir: PathBuf) -> Self {
+        let settings = Settings::load();
+        let port_dir = if !settings.dir.is_empty() && Path::new(&settings.dir).is_dir() {
+            PathBuf::from(&settings.dir)
+        } else {
+            port_dir
+        };
+
+        let backend = match settings.backend.as_str() {
+            "amd" | "nvidia" => settings.backend.clone(),
+            _ => "auto".to_string(),
+        };
+        let selection = detect::choose(&detect::gpus(), &backend);
+        let (rdna, kind) = match &selection {
+            Ok((kind, gpu)) => (gpu.rdna, Some(*kind)),
+            Err(_) => (None, None),
+        };
+        let (console, output, rt) = config::defaults_for_gpu(kind, rdna);
+        let (selected, selection_error) = match selection {
+            Ok(found) => (Some(found), None),
+            Err(err) => (None, Some(err)),
+        };
+
+        let lang = std::env::var("VICTORY_LAUNCHER_LANG")
+            .ok()
+            .map(|code| i18n::from_code(&code))
+            .unwrap_or_else(|| i18n::from_code(&settings.lang));
+        i18n::set(lang);
+
+        let game = if !settings.game.is_empty()
+            && Path::new(&settings.game)
+                .join("game_scarlett_master.exe")
+                .is_file()
+        {
+            Some(PathBuf::from(&settings.game))
+        } else {
+            detect_game(&port_dir)
+        };
+
+        // Hooks de prueba: permiten abrir una pantalla o idioma concretos.
+        let screen = std::env::var("VICTORY_LAUNCHER_SCREEN")
+            .ok()
+            .and_then(|code| Screen::from_code(&code))
+            .or_else(|| Screen::from_code(&settings.screen))
+            .unwrap_or(Screen::Inicio);
+
+        let output = if fsr::valid_output(&settings.output) {
+            settings.output.clone()
+        } else {
+            output.to_string()
+        };
+        let fsr_preset = if fsr::PRESETS.contains(&settings.fsr_preset.as_str()) {
+            settings.fsr_preset.clone()
+        } else {
+            "performance".to_string()
+        };
+
+        let mut app = Self {
+            screen,
+            port_dir,
+            game,
+            report: Report::default(),
+            missing: Vec::new(),
+            versions: Versions::default(),
+            console: if settings.console.is_empty() {
+                console.to_string()
+            } else {
+                settings.console.clone()
+            },
+            output,
+            rt: settings.rt || rt,
+            close_on_play: settings.close_on_play,
+            auto_prepare: settings.auto_prepare,
+            fsr4: settings.fsr4,
+            fsr_preset,
+            frame_gen: settings.frame_gen,
+            lang,
+            backend,
+            selected,
+            selection_error,
+            settings,
+            job: None,
+            job_reported: false,
+            queue: Vec::new(),
+            toasts: Vec::new(),
+            log_filter: String::new(),
+            log_errors: false,
+            log_text: String::new(),
+            close_at: None,
+            last_geometry: Instant::now(),
+            update: None,
+            update_error: None,
+            update_rx: None,
+            update_checked: false,
+        };
+        app.refresh();
+        app.check_updates();
+        app
+    }
+
+    // ------------------------------------------------------------- estado
+
+    fn refresh(&mut self) {
+        let selection = detect::choose(&detect::gpus(), &self.backend);
+        match selection {
+            Ok(found) => {
+                self.selected = Some(found);
+                self.selection_error = None;
+            }
+            Err(err) => {
+                self.selected = None;
+                self.selection_error = Some(err);
+            }
+        }
+        self.report = Report::environment_with(self.game.as_deref(), &self.backend);
+        self.missing = deps::missing();
+        self.versions = Versions::read(&self.port_dir, self.game.as_deref());
+    }
+
+    fn busy(&self) -> bool {
+        self.job.as_ref().is_some_and(|j| j.is_running())
+    }
+
+    fn say(&mut self, text: impl Into<String>, error: bool) {
+        let text = text.into();
+        self.toasts.push(Toast {
+            text,
+            error,
+            at: Instant::now(),
+        });
+        if self.toasts.len() > 4 {
+            self.toasts.remove(0);
+        }
+    }
+
+    fn installed(&self) -> bool {
+        runner::has_binary(&self.port_dir)
+    }
+
+    /// Guarda preferencias y, si hay juego, `run.conf` (con idioma).
+    fn save(&mut self) {
+        self.settings.dir = self.port_dir.to_string_lossy().to_string();
+        self.settings.game = self
+            .game
+            .as_ref()
+            .map(|g| g.to_string_lossy().to_string())
+            .unwrap_or_default();
+        self.settings.console = self.console.clone();
+        self.settings.output = self.output.clone();
+        self.settings.rt = self.rt;
+        self.settings.lang = i18n::code().to_string();
+        self.settings.screen = self.screen.code().to_string();
+        self.settings.close_on_play = self.close_on_play;
+        self.settings.auto_prepare = self.auto_prepare;
+        self.settings.fsr4 = self.fsr4;
+        self.settings.fsr_preset = self.fsr_preset.clone();
+        self.settings.frame_gen = self.frame_gen;
+        self.settings.backend = self.backend.clone();
+        let _ = self.settings.save();
+
+        if let Some(game) = self.game.clone() {
+            let _ = config::write_with(
+                &self.port_dir,
+                &game,
+                &self.console,
+                &self.output,
+                self.rt,
+                Some(i18n::code()),
+            );
+            if let Some((kind, _)) = &self.selected {
+                let _ = config::set_backend(&self.port_dir, kind.id());
+            }
+            let path = self.port_dir.join("run.conf");
+            let mut conf = config::RunConf::load(&path);
+            fsr::write_conf(
+                &mut conf,
+                &self.console,
+                self.fsr4,
+                &self.fsr_preset,
+                self.frame_gen,
+            );
+            let _ = conf.save(&path);
+        }
+    }
+
+    fn choose_game(&mut self) {
+        if let Some(dir) = rfd::FileDialog::new()
+            .set_title("Carpeta de datos del juego")
+            .pick_folder()
+        {
+            match dump::validate(&dir) {
+                Ok(d) => {
+                    self.settings.game_version = d.version.clone().unwrap_or_default();
+                    self.game = Some(dir);
+                    self.save();
+                    self.refresh();
+                    self.say(format!("dump válido · {:.0} GB", d.size_gb()), false);
+                }
+                Err(errors) => {
+                    self.say(format!("no es un dump válido: {}", errors.join(", ")), true);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ acciones
+
+    fn enqueue(&mut self, steps: &[Step]) {
+        self.queue.extend_from_slice(steps);
+        self.pump();
+    }
+
+    fn pump(&mut self) {
+        if self.busy() {
+            return;
+        }
+        let Some(step) = self.queue.first().copied() else {
+            return;
+        };
+        self.queue.remove(0);
+        self.run_step(step);
+    }
+
+    fn run_step(&mut self, step: Step) {
+        match step {
+            Step::Deps => self.start_deps_job(),
+            Step::Clone => self.start_clone_job(),
+            Step::Build => self.start_build_job(),
+            Step::Prepare => self.start_prepare_job(),
+        }
+    }
+
+    fn start_job(&mut self, job: std::io::Result<Job>, what: &str) {
+        match job {
+            Ok(job) => {
+                self.job = Some(job);
+                self.job_reported = false;
+                self.say(what, false);
+            }
+            Err(err) => {
+                self.queue.clear();
+                self.say(format!("no pude lanzar {what}: {err}"), true);
+            }
+        }
+    }
+
+    fn start_deps_job(&mut self) {
+        if self.missing.is_empty() {
+            self.say("las dependencias ya están instaladas", false);
+            self.pump();
+            return;
+        }
+        let mut pkgs = deps::packages(&self.missing);
+        pkgs.extend_from_slice(deps::MESA_LIBS);
+        pkgs.sort_unstable();
+        pkgs.dedup();
+        let program = if detect::pkexec().is_some() {
+            "pkexec"
+        } else {
+            "sudo"
+        };
+        let mut args = vec![
+            "pacman".to_string(),
+            "-S".into(),
+            "--needed".into(),
+            "--noconfirm".into(),
+        ];
+        args.extend(pkgs.iter().map(|p| p.to_string()));
+        let job = Job::spawn(Path::new("/"), program, &args, &[], "paquetes del sistema");
+        self.start_job(job, "instalando dependencias del sistema");
+    }
+
+    fn start_clone_job(&mut self) {
+        if runner::looks_installed(&self.port_dir) {
+            self.pump();
+            return;
+        }
+        if self.port_dir.exists() {
+            self.say(
+                i18n::tr_args(
+                    "instalación desde cero: borrando {}",
+                    &[&self.port_dir.display()],
+                ),
+                false,
+            );
+        }
+        if let Err(err) = launcher_core::port::wipe(&self.port_dir) {
+            self.say(err, true);
+            return;
+        }
+        let parent = self
+            .port_dir
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| self.port_dir.clone());
+        let args = vec![
+            "clone".to_string(),
+            "--quiet".to_string(),
+            REPO_URL.to_string(),
+            self.port_dir.to_string_lossy().to_string(),
+        ];
+        let job = Job::spawn(&parent, "git", &args, &[], "descargando el port");
+        self.start_job(job, "descargando el port desde GitHub");
+    }
+
+    fn start_build_job(&mut self) {
+        if let Some(game) = self.game.clone() {
+            if let Err(err) = config::write_with(
+                &self.port_dir,
+                &game,
+                &self.console,
+                &self.output,
+                self.rt,
+                Some(i18n::code()),
+            ) {
+                self.say(format!("no pude escribir run.conf: {err}"), true);
+                return;
+            }
+            if let Some((kind, _)) = &self.selected {
+                let _ = config::set_backend(&self.port_dir, kind.id());
+            }
+        }
+        let job = Job::spawn(
+            &self.port_dir,
+            "./setup.sh",
+            &[],
+            &[("XWIN_ACCEPT_LICENSE", "true")],
+            "compilando el port",
+        );
+        self.start_job(job, "compilando el port (Mesa, vkd3d y victory.exe)");
+    }
+
+    fn start_prepare_job(&mut self) {
+        if !self.installed() {
+            self.say("el port no está compilado todavía", true);
+            return;
+        }
+        let script = match launcher_core::prepare::script_path(&self.port_dir) {
+            Ok(path) => path,
+            Err(err) => {
+                self.say(format!("no pude escribir el script de caché: {err}"), true);
+                return;
+            }
+        };
+        let root = self.port_dir.to_string_lossy().to_string();
+        let job = Job::spawn(
+            &self.port_dir,
+            "bash",
+            &[script.to_string_lossy().to_string(), "all".into()],
+            &[("VICTORY_ROOT", root.as_str())],
+            "preparando la caché",
+        );
+        self.start_job(job, "precompilando shaders y pipelines");
+    }
+
+    fn play(&mut self) {
+        if self.selected.is_none() {
+            self.say(
+                self.selection_error
+                    .clone()
+                    .unwrap_or_else(|| "no hay una GPU compatible".to_string()),
+                true,
+            );
+            return;
+        }
+        if !self.installed() {
+            self.say("todavía no está compilado: usa Instalar", true);
+            return;
+        }
+        let Some(game) = self.game.clone() else {
+            self.say("elige primero la carpeta del juego", true);
+            self.screen = Screen::Inicio;
+            return;
+        };
+        if let Some((kind, _)) = &self.selected {
+            let marker = self.port_dir.join(".victory-backend");
+            match std::fs::read_to_string(&marker) {
+                Ok(text) if text.trim() != kind.id() => {
+                    self.say(
+                        "el port se compiló para otro backend; ejecuta Instalar / reparar",
+                        true,
+                    );
+                    return;
+                }
+                Ok(_) => {}
+                Err(_) => {
+                    let _ = std::fs::write(&marker, kind.id());
+                }
+            }
+        }
+        if let Err(err) = config::write_with(
+            &self.port_dir,
+            &game,
+            &self.console,
+            &self.output,
+            self.rt,
+            Some(i18n::code()),
+        ) {
+            self.say(format!("no pude escribir run.conf: {err}"), true);
+            return;
+        }
+        if let Some((kind, _)) = &self.selected {
+            let _ = config::set_backend(&self.port_dir, kind.id());
+        }
+        match spawn_detached(&self.port_dir, "./run.sh", &["play".to_string()]) {
+            Ok(()) => {
+                self.say(
+                    "juego lanzado; tarda ~1 min en abrir la ventana (F3 muestra el overlay)",
+                    false,
+                );
+                if self.close_on_play {
+                    self.close_at = Some(Instant::now() + Duration::from_millis(1500));
+                }
+            }
+            Err(err) => self.say(format!("no pude lanzar el juego: {err}"), true),
+        }
+    }
+
+    fn install(&mut self) {
+        if self.selected.is_none() {
+            self.say(
+                self.selection_error
+                    .clone()
+                    .unwrap_or_else(|| "no hay una GPU compatible".to_string()),
+                true,
+            );
+            return;
+        }
+        if self.game.is_none() {
+            self.say("elige primero la carpeta del juego", true);
+            return;
+        }
+        let mut steps = Vec::new();
+        if !self.missing.is_empty() {
+            steps.push(Step::Deps);
+        }
+        if !runner::looks_installed(&self.port_dir) {
+            steps.push(Step::Clone);
+        }
+        steps.push(Step::Build);
+        if self.auto_prepare {
+            steps.push(Step::Prepare);
+        }
+        self.screen = Screen::Mantenimiento;
+        self.enqueue(&steps);
+    }
+
+    fn check_updates(&mut self) {
+        if self.update_rx.is_some() || !runner::looks_installed(&self.port_dir) {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let dir = self.port_dir.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(updater::check(&dir));
+        });
+        self.update_rx = Some(rx);
+        self.update_checked = true;
+    }
+
+    fn poll_updates(&mut self) {
+        let Some(rx) = &self.update_rx else { return };
+        match rx.try_recv() {
+            Ok(Ok(info)) => {
+                self.update = info;
+                self.update_rx = None;
+            }
+            Ok(Err(err)) => {
+                self.update_rx = None;
+                self.update_error = Some(err);
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.update_rx = None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
+    // ------------------------------------------------------------- pintado
+
+    fn sidebar(&mut self, ctx: &egui::Context) {
+        let compact = ctx.screen_rect().width() < 780.0;
+        let width = if compact { 68.0 } else { 214.0 };
+        egui::SidePanel::left("barra")
+            .exact_width(width)
+            .resizable(false)
+            .frame(widgets::panel_frame(
+                theme::SIDEBAR,
+                egui::Margin::symmetric(10, 0),
+            ))
+            .show(ctx, |ui| {
+                ui.add_space(20.0);
+                if compact {
+                    ui.vertical_centered(|ui| widgets::logo_badge(ui, 36.0));
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.add_space(4.0);
+                        widgets::logo_badge(ui, 38.0);
+                        ui.add_space(4.0);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 5.0;
+                                ui.label(
+                                    RichText::new(i18n::tr("VIctory"))
+                                        .size(19.0)
+                                        .strong()
+                                        .color(theme::TEXT),
+                                );
+                                ui.label(
+                                    RichText::new(i18n::tr("xmem"))
+                                        .size(13.0)
+                                        .strong()
+                                        .color(theme::ACCENT_LIGHT),
+                                );
+                            });
+                            ui.label(
+                                RichText::new(i18n::tr("instalador y lanzador"))
+                                    .size(theme::NOTE)
+                                    .color(theme::MUTED),
+                            );
+                        });
+                    });
+                }
+                ui.add_space(18.0);
+                ui.separator();
+                ui.add_space(12.0);
+                ui.spacing_mut().item_spacing.y = 4.0;
+
+                for screen in [
+                    Screen::Inicio,
+                    Screen::Partidas,
+                    Screen::Mantenimiento,
+                    Screen::Registro,
+                    Screen::Ajustes,
+                ] {
+                    let selected = self.screen == screen;
+                    let response =
+                        widgets::nav_item(ui, selected, screen.icon(), screen.label(), compact)
+                            .on_hover_text(screen.label());
+                    if response.clicked() && !selected {
+                        self.screen = screen;
+                        self.save();
+                    }
+                }
+            });
+    }
+
+    fn status_bar(&mut self, ctx: &egui::Context) {
+        if self.job.is_none() {
+            return;
+        }
+        egui::TopBottomPanel::bottom("estado")
+            .frame(widgets::panel_frame(
+                theme::SIDEBAR,
+                egui::Margin::symmetric(14, 6),
+            ))
+            .show(ctx, |ui| {
+                ui.add_space(1.0);
+                ui.horizontal(|ui| {
+                    if let Some(job) = &self.job {
+                        let running = job.is_running();
+                        let color = if running { theme::WARN } else { theme::MUTED };
+                        ui.label(RichText::new(if running { "◐" } else { "●" }).color(color));
+                        ui.label(RichText::new(&job.title).color(color));
+                        if !running {
+                            match job.finished_ok() {
+                                Some(true) => {
+                                    ui.label(RichText::new(i18n::tr("terminado")).color(theme::OK))
+                                }
+                                Some(false) => ui.label(
+                                    RichText::new(i18n::tr("con errores")).color(theme::FAIL),
+                                ),
+                                None => ui.label(""),
+                            };
+                        }
+                        if ui.button(i18n::tr("Ver")).clicked() {
+                            self.screen = Screen::Mantenimiento;
+                        }
+                    }
+                });
+                ui.add_space(2.0);
+            });
+    }
+
+    fn toasts(&self, ctx: &egui::Context) {
+        if self.toasts.is_empty() {
+            return;
+        }
+        egui::Area::new(egui::Id::new("avisos"))
+            .anchor(Align2::RIGHT_TOP, egui::vec2(-16.0, 16.0))
+            .interactable(false)
+            .show(ctx, |ui| {
+                for toast in &self.toasts {
+                    let color = if toast.error { theme::FAIL } else { theme::OK };
+                    egui::Frame::new()
+                        .fill(theme::SURFACE_2)
+                        .stroke(egui::Stroke::new(1.0_f32, color.linear_multiply(0.6)))
+                        .corner_radius(egui::CornerRadius::same(theme::RADIUS))
+                        .inner_margin(egui::Margin::symmetric(14, 10))
+                        .shadow(egui::Shadow {
+                            offset: [0, 6],
+                            blur: 18,
+                            spread: 0,
+                            color: egui::Color32::from_black_alpha(150),
+                        })
+                        .show(ui, |ui| {
+                            ui.set_max_width(360.0);
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    theme::icon(
+                                        if toast.error {
+                                            theme::ICON_WARN
+                                        } else {
+                                            theme::ICON_CHECK
+                                        },
+                                        15.0,
+                                    )
+                                    .color(color),
+                                );
+                                ui.label(
+                                    RichText::new(&toast.text)
+                                        .size(theme::BODY)
+                                        .color(theme::TEXT),
+                                );
+                            });
+                        });
+                    ui.add_space(6.0);
+                }
+            });
+    }
+}
+
+fn detect_game(port_dir: &Path) -> Option<PathBuf> {
+    let conf = config::RunConf::load(&port_dir.join("run.conf"));
+    if let Some(game) = conf.get("GAME") {
+        let path = PathBuf::from(game);
+        if path.join("game_scarlett_master.exe").is_file() {
+            return Some(path);
+        }
+    }
+    dump::find()
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_updates();
+
+        // Trabajo terminado → avisar y seguir con la cola.
+        if let Some(job) = &self.job {
+            if job.is_running() {
+                ctx.request_repaint_after(Duration::from_millis(250));
+            } else if !self.job_reported {
+                self.job_reported = true;
+                let (title, ok) = (job.title.clone(), job.finished_ok().unwrap_or(false));
+                if ok {
+                    self.say(format!("{title}: terminado"), false);
+                    if title.contains("compilando") {
+                        if let Some((kind, _)) = &self.selected {
+                            let _ = std::fs::write(
+                                self.port_dir.join(".victory-backend"),
+                                kind.id(),
+                            );
+                        }
+                    }
+                } else {
+                    self.say(format!("{title}: terminó con errores"), true);
+                    self.queue.clear();
+                }
+                self.refresh();
+            }
+        }
+        if !self.busy() && !self.queue.is_empty() {
+            self.pump();
+        }
+
+        // Guardar tamaño y posición de la ventana cada 2 s si cambiaron.
+        if self.last_geometry.elapsed() > Duration::from_secs(2) {
+            self.last_geometry = Instant::now();
+            let size = ctx
+                .input(|i| i.viewport().inner_rect)
+                .map(|r| r.size())
+                .unwrap_or_else(|| ctx.screen_rect().size());
+            {
+                let (w, h) = (size.x, size.y);
+                if (w - self.settings.win_w).abs() > 1.0 || (h - self.settings.win_h).abs() > 1.0 {
+                    self.settings.win_w = w;
+                    self.settings.win_h = h;
+                    if let Some(outer) = ctx.input(|i| i.viewport().outer_rect) {
+                        self.settings.win_x = outer.min.x;
+                        self.settings.win_y = outer.min.y;
+                    }
+                    let _ = self.settings.save();
+                }
+            }
+        }
+        if !self.toasts.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(200));
+            let now = Instant::now();
+            self.toasts.retain(|t| {
+                now.duration_since(t.at)
+                    < if t.error {
+                        Duration::from_secs(10)
+                    } else {
+                        Duration::from_secs(4)
+                    }
+            });
+        }
+
+        self.sidebar(ctx);
+        self.status_bar(ctx);
+
+        if let Some(at) = self.close_at {
+            if Instant::now() >= at {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(150));
+            }
+        }
+
+        egui::CentralPanel::default()
+            .frame(widgets::panel_frame(
+                theme::BG,
+                egui::Margin::symmetric(28, 20),
+            ))
+            .show(ctx, |ui| {
+                // Halos azules muy suaves en el fondo.
+                let area = ui.max_rect();
+                widgets::glow(
+                    ui.painter(),
+                    egui::pos2(area.right() - 60.0, area.top() - 40.0),
+                    area.width() * 0.55,
+                    theme::ACCENT.gamma_multiply(0.10),
+                );
+                widgets::glow(
+                    ui.painter(),
+                    egui::pos2(area.left() + 40.0, area.bottom() + 60.0),
+                    area.width() * 0.35,
+                    theme::ACCENT_LIGHT.gamma_multiply(0.05),
+                );
+                match self.screen {
+                    Screen::Inicio => self.screen_inicio(ui),
+                    Screen::Partidas => self.screen_partidas(ui),
+                    Screen::Mantenimiento => self.screen_mantenimiento(ui),
+                    Screen::Registro => self.screen_registro(ui),
+                    Screen::Ajustes => self.screen_ajustes(ui),
+                }
+            });
+
+        self.toasts(ctx);
+    }
+}
+
+/// Arranca la ventana con el tema aplicado.
+pub fn run(port_dir: PathBuf) -> eframe::Result {
+    let settings = Settings::load();
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size(if settings.win_w >= 900.0 && settings.win_h >= 560.0 {
+            [settings.win_w, settings.win_h]
+        } else {
+            [1060.0, 720.0]
+        })
+        .with_min_inner_size([900.0, 560.0])
+        .with_title("VIctory Launcher");
+    if settings.win_x != 0.0 || settings.win_y != 0.0 {
+        viewport = viewport.with_position([settings.win_x, settings.win_y]);
+    }
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "VIctory Launcher",
+        options,
+        Box::new(move |cc| {
+            theme::apply(&cc.egui_ctx);
+            let app = App::new(port_dir);
+            cc.egui_ctx
+                .set_zoom_factor(app.settings.zoom.clamp(0.85, 1.4));
+            Ok(Box::new(app))
+        }),
+    )
+}
