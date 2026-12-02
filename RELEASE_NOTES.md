@@ -1,22 +1,17 @@
-# v0.3.0
+# v0.3.1
 
-`Victory-xmem-tux` pasa a ser solo el launcher. El port ya no se distribuye
-dentro del repo.
+Ajuste sobre v0.3.0.
 
 ## Launcher
 
-- Backend AMD/NVIDIA con repos oficiales:
-  - AMD: `lobomfz/VIctory-xmem`
-  - NVIDIA: `CrumbleCode/VIctory-xmem-Nvidia`
-- Carpetas independientes por backend.
-- Instalación desde cero del port oficial elegido.
-- Capa de parches aplicada tras clonar/actualizar.
-- Actualización desde `origin/main` del oficial, con rollback si un parche
-  deja de aplicar.
-- Actualización automática opcional en Ajustes.
-- Comprobación de repos oficiales en Mantenimiento.
-- Se mantienen: detección de GPU/VRAM/ReBAR, Series S, tamaño recursivo,
-  locale y doctor.
+- El botón **Ejecutar doctor** solo aparece si el port oficial trae
+  `tools/doctor.sh` (la línea NVIDIA). En AMD no se muestra, porque el oficial
+  no lo incluye; el diagnóstico de GPU/VRAM/ReBAR sigue en el launcher.
+
+## Port
+
+- Sin cambios: sigue instalando y actualizando los repos oficiales.
+- La capa de parches y el rollback se mantienen.
 
 ## Verificación
 

@@ -89,9 +89,10 @@ impl App {
             });
         });
 
-        ui.add_space(8.0);
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new("Diagnóstico del port").strong());
+        if self.port_dir.join("tools/doctor.sh").is_file() {
+            ui.add_space(8.0);
+            widgets::card(ui, |ui| {
+                ui.label(RichText::new("Diagnóstico del port").strong());
             widgets::nota(
                 ui,
                 "Comprueba driver, módulos, ReBAR, Vulkan y memoria para el backend elegido.",
@@ -109,7 +110,8 @@ impl App {
                     self.start_job(job, "diagnóstico del port");
                 }
             });
-        });
+            });
+        }
 
         ui.add_space(8.0);
         widgets::card(ui, |ui| {
