@@ -114,6 +114,7 @@ pub struct App {
     backend: String,
     selected: Option<(detect::Backend, detect::Gpu)>,
     selection_error: Option<String>,
+    port_outdated: bool,
 
     // Registro
     log_filter: String,
@@ -212,6 +213,7 @@ impl App {
             backend,
             selected,
             selection_error,
+            port_outdated: false,
             settings,
             job: None,
             job_reported: false,
@@ -249,6 +251,8 @@ impl App {
         self.report = Report::environment_with(self.game.as_deref(), &self.backend);
         self.missing = deps::missing();
         self.versions = Versions::read(&self.port_dir, self.game.as_deref());
+        self.port_outdated = runner::looks_installed(&self.port_dir)
+            && !runner::same_repo(&self.port_dir, REPO_URL);
     }
 
     fn busy(&self) -> bool {
@@ -405,7 +409,9 @@ impl App {
     }
 
     fn start_clone_job(&mut self) {
-        if runner::looks_installed(&self.port_dir) {
+        if runner::looks_installed(&self.port_dir)
+            && runner::same_repo(&self.port_dir, REPO_URL)
+        {
             self.pump();
             return;
         }
@@ -501,6 +507,13 @@ impl App {
             self.say("todavía no está compilado: usa Instalar", true);
             return;
         }
+        if !runner::same_repo(&self.port_dir, REPO_URL) {
+            self.say(
+                "el port instalado no es Victory-xmem-tux; ejecuta Instalar / reparar",
+                true,
+            );
+            return;
+        }
         let Some(game) = self.game.clone() else {
             self.say("elige primero la carpeta del juego", true);
             self.screen = Screen::Inicio;
@@ -568,7 +581,9 @@ impl App {
         if !self.missing.is_empty() {
             steps.push(Step::Deps);
         }
-        if !runner::looks_installed(&self.port_dir) {
+        let outdated = runner::looks_installed(&self.port_dir)
+            && !runner::same_repo(&self.port_dir, REPO_URL);
+        if !runner::looks_installed(&self.port_dir) || outdated {
             steps.push(Step::Clone);
         }
         steps.push(Step::Build);

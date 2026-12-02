@@ -253,7 +253,12 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
         }
     }
 
-    if !runner::looks_installed(port_dir) {
+    let outdated =
+        runner::looks_installed(port_dir) && !runner::same_repo(port_dir, REPO_URL);
+    if !runner::looks_installed(port_dir) || outdated {
+        if outdated {
+            println!("==> el port instalado es de otro repositorio; reinstalando desde cero");
+        }
         if port_dir.exists() {
             println!("==> instalación desde cero: borrando {}", port_dir.display());
         }

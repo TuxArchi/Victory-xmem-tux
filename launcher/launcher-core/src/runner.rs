@@ -93,6 +93,35 @@ pub fn looks_installed(port_dir: &Path) -> bool {
     port_dir.join("setup.sh").is_file() && port_dir.join("run.sh").is_file()
 }
 
+/// URL del remoto `origin` del port, si lo hay.
+pub fn repo_url(port_dir: &Path) -> Option<String> {
+    let out = Command::new("git")
+        .current_dir(port_dir)
+        .args(["remote", "get-url", "origin"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (!url.is_empty()).then_some(url)
+}
+
+/// true si el port clonado apunta al repositorio esperado.
+pub fn same_repo(port_dir: &Path, expected: &str) -> bool {
+    let Some(url) = repo_url(port_dir) else {
+        return false;
+    };
+    fn norm(value: &str) -> String {
+        value
+            .trim()
+            .trim_end_matches('/')
+            .trim_end_matches(".git")
+            .to_ascii_lowercase()
+    }
+    norm(&url) == norm(expected)
+}
+
 /// true si el build ya produjo `victory.exe`.
 pub fn has_binary(port_dir: &Path) -> bool {
     port_dir

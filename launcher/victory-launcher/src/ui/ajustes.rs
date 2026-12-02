@@ -210,6 +210,15 @@ impl App {
                             .color(theme::WARN),
                         );
                     }
+                    if self.port_outdated {
+                        ui.label(
+                            RichText::new(
+                                "▲ el port instalado es de otra versión; ejecuta Instalar / reparar",
+                            )
+                            .size(theme::NOTE)
+                            .color(theme::FAIL),
+                        );
+                    }
                 });
 
                 ui.add_space(10.0);

@@ -4,6 +4,7 @@
 //! y sólo se reemplazan las claves que gestiona el lanzador.
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 #[derive(Debug, Clone, Default)]
 pub struct RunConf {
@@ -149,12 +150,37 @@ pub fn write_with(
         } else {
             ("es_ES.UTF-8", "es")
         };
+        // Si el locale no está generado, Bash avisa al leer run.conf y el
+        // juego no lo puede usar. Se cae a C.UTF-8, que siempre existe.
+        let locale = if locale_available(locale) {
+            locale
+        } else {
+            "C.UTF-8"
+        };
         conf.set("LANG", locale);
         conf.set("LC_ALL", locale);
         conf.set("LANGUAGE", language);
     }
     conf.save(&path)?;
     Ok(path)
+}
+
+fn locale_available(locale: &str) -> bool {
+    let Ok(out) = Command::new("locale").arg("-a").output() else {
+        return false;
+    };
+    let want = normalize_locale(locale);
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .any(|line| normalize_locale(line) == want)
+}
+
+fn normalize_locale(locale: &str) -> String {
+    locale
+        .trim()
+        .to_ascii_lowercase()
+        .replace('-', "")
+        .replace('_', "")
 }
 
 fn split(line: &str) -> Option<(&str, &str)> {
@@ -222,5 +248,26 @@ mod tests {
         let mut c = RunConf::default();
         c.lines = vec![" ".into(), "# GAME=/x".into()];
         assert_eq!(c.get("GAME"), None);
+    }
+
+    #[test]
+    fn language_locale_is_available() {
+        let dir = std::env::temp_dir().join(format!("victory-locale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = write_with(
+            &dir,
+            Path::new("/tmp/juego"),
+            "series-x",
+            "1920x1080",
+            false,
+            Some("es"),
+        )
+        .unwrap();
+        let conf = RunConf::load(&path);
+        let locale = conf.get("LC_ALL").unwrap();
+        assert!(locale_available(&locale), "{locale}");
+        assert_eq!(conf.get("LANGUAGE").as_deref(), Some("es"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
