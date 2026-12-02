@@ -112,6 +112,28 @@ impl App {
         });
 
         ui.add_space(8.0);
+        widgets::card(ui, |ui| {
+            ui.label(RichText::new("Repos oficiales").strong());
+            widgets::nota(
+                ui,
+                "Comprueba si AMD/NVIDIA tienen commits nuevos; no cambia el port.",
+            );
+            ui.add_space(6.0);
+            ui.add_enabled_ui(!busy && self.installed(), |ui| {
+                if widgets::primary(ui, "Comprobar").clicked() {
+                    let job = crate::job::Job::spawn(
+                        &self.port_dir,
+                        "./tools/check-upstreams.sh",
+                        &[],
+                        &[],
+                        "repos oficiales",
+                    );
+                    self.start_job(job, "comprobando repos oficiales");
+                }
+            });
+        });
+
+        ui.add_space(8.0);
         let fsr4 = self
             .port_dir
             .join("deps/fsr4/amd_fidelityfx_upscaler_dx12.dll")
@@ -153,6 +175,10 @@ impl App {
         ui.add_space(8.0);
         widgets::card(ui, |ui| {
             ui.label(RichText::new(i18n::tr("Actualizaciones")).strong());
+            widgets::nota(
+                ui,
+                "El port se actualiza desde TuxArchi; usa Repos oficiales para comprobar AMD/NVIDIA.",
+            );
             if let Some(err) = &self.update_error {
                 ui.label(RichText::new(err).size(theme::NOTE).color(theme::WARN));
             }

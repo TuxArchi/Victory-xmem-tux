@@ -1,18 +1,20 @@
-# v0.2.3
+# v0.2.4
 
-Corrección de seguridad para NVIDIA.
+Verificación de repos oficiales.
 
 ## Launcher
 
-- Bloquea el backend NVIDIA si Resizable BAR está desactivado
-  (BAR1 <= 256 MiB), con un mensaje para activar Above 4G Decoding y
-  Re-Size BAR en la BIOS.
-- Motor de selección y tests actualizados.
+- Nueva acción **Repos oficiales** en Mantenimiento.
+- Ejecuta `tools/check-upstreams.sh` y muestra cuántos commits nuevos hay en:
+  - AMD: `lobomfz/VIctory-xmem`
+  - NVIDIA: `CrumbleCode/VIctory-xmem-Nvidia`
+- No cambia el port: solo informa. Las actualizaciones del launcher siguen
+  viniendo de `TuxArchi/Victory-xmem-tux`.
 
 ## Port
 
-- Sin cambios de comportamiento: AMD RADV / NVIDIA `um-layer`, `VICTORY_GPU`
-  y fix de Series S.
+- Incluye `tools/check-upstreams.sh` y añade los remotos `amd`/`nvidia` si
+  faltan.
 
 ## Verificación
 
