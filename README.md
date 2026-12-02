@@ -1,49 +1,58 @@
 # Victory-xmem-tux
 
-Port combinado de [VIctory-xmem](https://github.com/lobomfz/VIctory-xmem) para
-Linux, con dos rutas de memoria:
+Launcher gráfico para Linux de los ports oficiales de VIctory-xmem.
 
-- **AMD RDNA2+**: RADV parcheada (Mesa).
-- **NVIDIA RTX**: capa `nvidia/um-layer` con los módulos open de NVIDIA.
+Este repositorio **no contiene el port**. Solo contiene:
 
-Incluye el launcher con la interfaz nueva en `launcher/`, selección automática
-o manual del backend y el fix del perfil Series S.
+- `launcher/` — interfaz, detección de GPU, instalación y actualización.
+- `launcher/patches/` — parches propios que se aplican encima del oficial.
+- `build-appimage.sh` — empaquetado del AppImage.
 
-## Requisitos
+## Ports oficiales
 
-- AMD RDNA2 o superior, o NVIDIA RTX con al menos 12 GB de VRAM.
-- NVIDIA: módulos open (`nvidia-open`), driver 615 (evitar 620.70) y
-  Resizable BAR activado.
-- Linux, Proton/GE-Proton y Vulkan.
-- Para compilar: LLVM 19 o superior, MinGW con `widl`, Rust, glslang, meson y
-  ninja. `setup.sh` indica lo que falte y cómo instalarlo.
+- AMD RDNA2+: [lobomfz/VIctory-xmem](https://github.com/lobomfz/VIctory-xmem)
+- NVIDIA RTX: [CrumbleCode/VIctory-xmem-Nvidia](https://github.com/CrumbleCode/VIctory-xmem-Nvidia)
+
+El launcher detecta la GPU y elige el backend. Las carpetas son independientes:
+
+```
+~/VIctory-xmem          # AMD
+~/VIctory-xmem-nvidia   # NVIDIA
+```
+
+Las actualizaciones vienen del `origin/main` del repo oficial correspondiente.
+El launcher descarga, reaplica sus parches y decide si basta con los scripts,
+si conviene rehacer la caché de pipelines o si hay que recompilar.
+
+## Parches
+
+Solo se mantienen mejoras que todavía no estén upstream:
+
+- fix del perfil Series S (AMD y NVIDIA);
+- permiso de ejecución de `tools/doctor.sh` en la línea NVIDIA.
+
+Si un parche deja de aplicar porque el oficial cambió, la actualización se
+revierte al commit anterior y se avisa. La idea es enviar estos cambios como
+PR y quitarlos del launcher cuando estén aceptados.
 
 ## Uso
 
+El AppImage se publica en **Releases**.
+
 ```sh
-./setup.sh
-./run.sh doctor
-./run.sh play
+chmod +x Victory-Launcher-x86_64.AppImage
+./Victory-Launcher-x86_64.AppImage
 ```
 
-El port detecta la GPU y elige `VICTORY_GPU=amd|nvidia`. El launcher también
-permite fijar el backend en **Automático / AMD / NVIDIA**.
+En Ajustes se elige el backend (`Automático`, `AMD` o `NVIDIA`) y si se
+actualiza el port automáticamente.
 
-Configura `GAME` en `run.conf` (o deja que el launcher lo escriba).
-
-## Lanzador
-
-El AppImage para Linux x86_64 se publica en **Releases**.
-
-Código fuente y compilación:
+## Compilar
 
 ```sh
 cargo build --release --manifest-path launcher/Cargo.toml
 ./build-appimage.sh
 ```
-
-El launcher detecta AMD/NVIDIA, valida driver, módulos open, ReBAR y VRAM, y
-bloquea la instalación si no hay una GPU compatible.
 
 ## Créditos
 

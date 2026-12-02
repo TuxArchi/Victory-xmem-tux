@@ -5,7 +5,29 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::detect::Backend;
 use crate::i18n::{tr, tr_args};
+
+pub const AMD_REPO: &str = "https://github.com/lobomfz/VIctory-xmem";
+pub const NVIDIA_REPO: &str = "https://github.com/CrumbleCode/VIctory-xmem-Nvidia";
+
+pub fn repo(backend: Backend) -> &'static str {
+    match backend {
+        Backend::Amd => AMD_REPO,
+        Backend::Nvidia => NVIDIA_REPO,
+    }
+}
+
+/// Carpeta por defecto de cada backend, dentro del HOME.
+pub fn default_dir(backend: Backend) -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    match backend {
+        Backend::Amd => home.join("VIctory-xmem"),
+        Backend::Nvidia => home.join("VIctory-xmem-nvidia"),
+    }
+}
 
 /// Borra `dir` para instalar desde cero. Se niega a borrar `/` o el HOME.
 pub fn wipe(dir: &Path) -> Result<(), String> {

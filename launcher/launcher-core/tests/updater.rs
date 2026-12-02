@@ -34,9 +34,9 @@ fn detects_and_applies_script_only_update() {
     git(&work, &["branch", "-M", "main"]);
     git(
         &work,
-        &["remote", "add", "upstream", remote.to_str().unwrap()],
+        &["remote", "add", "origin", remote.to_str().unwrap()],
     );
-    git(&work, &["push", "-q", "upstream", "main"]);
+    git(&work, &["push", "-q", "origin", "main"]);
 
     let other = base.join("other");
     git(
@@ -56,6 +56,9 @@ fn detects_and_applies_script_only_update() {
     git(&other, &["commit", "-qm", "dos: cambia run.sh"]);
     git(&other, &["push", "-q", "origin", "main"]);
 
+    // Un cambio local que simula la capa de parches no debe bloquear el check.
+    std::fs::write(work.join("run.sh"), "#!/bin/sh\n# parche local\n").unwrap();
+
     let info = launcher_core::updater::check(&work)
         .expect("check")
         .expect("debería haber actualización");
@@ -66,9 +69,14 @@ fn detects_and_applies_script_only_update() {
         info.commits
     );
 
-    let commit =
-        launcher_core::updater::apply(&work, &info, Default::default(), &|line| println!("{line}"))
-            .expect("apply");
+    let commit = launcher_core::updater::apply(
+        &work,
+        &info,
+        Default::default(),
+        &[],
+        &|line| println!("{line}"),
+    )
+    .expect("apply");
     assert!(!commit.is_empty());
     let text = std::fs::read_to_string(work.join("run.sh")).unwrap();
     assert!(
@@ -76,22 +84,5 @@ fn detects_and_applies_script_only_update() {
         "el archivo debe estar actualizado: {text}"
     );
 
-    let _ = std::fs::remove_dir_all(&base);
-}
-
-#[test]
-fn refuses_when_tree_is_dirty() {
-    let base = std::env::temp_dir().join(format!("victory-upd-dirty-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
-    git(&base, &["init", "-q"]);
-    std::fs::write(base.join("setup.sh"), "#!/bin/sh\n").unwrap();
-    std::fs::write(base.join("run.sh"), "#!/bin/sh\n").unwrap();
-    git(&base, &["add", "."]);
-    git(&base, &["commit", "-qm", "uno"]);
-    // sin remoto pero con cambios: el error debe nombrar el archivo
-    std::fs::write(base.join("run.sh"), "#!/bin/sh\n# tocado\n").unwrap();
-    let err = launcher_core::updater::check(&base).unwrap_err();
-    assert!(err.contains("run.sh"), "{err}");
     let _ = std::fs::remove_dir_all(&base);
 }

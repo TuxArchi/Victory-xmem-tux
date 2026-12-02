@@ -1,0 +1,9 @@
+commit e3081bd3fc8f68d226a3d9d38e795cd2a41cf4df
+Author: TuxArchi <TuxArchi@users.noreply.github.com>
+Date:   Wed Dec 2 13:06:08 2026 -0500
+
+    tools: make doctor and route executable
+
+diff --git a/tools/doctor.sh b/tools/doctor.sh
+old mode 100644
+new mode 100755

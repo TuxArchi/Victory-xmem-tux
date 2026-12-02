@@ -10,6 +10,9 @@ use std::path::PathBuf;
 pub struct Settings {
     #[serde(default)]
     pub dir: String,
+    /// Carpeta del port NVIDIA (la de AMD es `dir`).
+    #[serde(default)]
+    pub dir_nvidia: String,
     #[serde(default)]
     pub game: String,
     /// Commit instalado; lo usa el actualizador para saber qué falta.
@@ -42,6 +45,8 @@ pub struct Settings {
     /// `auto`, `amd` o `nvidia`.
     #[serde(default = "default_backend")]
     pub backend: String,
+    #[serde(default = "yes")]
+    pub auto_update: bool,
     #[serde(default = "one")]
     pub zoom: f32,
     #[serde(default)]
@@ -74,6 +79,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             dir: String::new(),
+            dir_nvidia: String::new(),
             game: String::new(),
             commit: String::new(),
             game_version: String::new(),
@@ -88,6 +94,7 @@ impl Default for Settings {
             fsr_preset: default_preset(),
             frame_gen: false,
             backend: default_backend(),
+            auto_update: true,
             zoom: 1.0,
             win_w: 0.0,
             win_h: 0.0,

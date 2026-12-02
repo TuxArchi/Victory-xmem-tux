@@ -122,6 +122,15 @@ pub fn same_repo(port_dir: &Path, expected: &str) -> bool {
     norm(&url) == norm(expected)
 }
 
+/// true si hay una partida o un warm en marcha.
+pub fn game_running() -> bool {
+    Command::new("pgrep")
+        .args(["-f", r"victory\.exe (run|warm)"])
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
 /// true si el build ya produjo `victory.exe`.
 pub fn has_binary(port_dir: &Path) -> bool {
     port_dir

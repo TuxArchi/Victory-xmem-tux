@@ -162,7 +162,18 @@ impl App {
                                 });
                             if backend != self.backend {
                                 self.backend = backend;
+                                let kind = detect::choose(&detect::gpus(), &self.backend)
+                                    .ok()
+                                    .map(|(kind, _)| kind);
+                                self.port_dir = match kind {
+                                    Some(detect::Backend::Nvidia) => self.dir_nvidia.clone(),
+                                    _ => self.dir_amd.clone(),
+                                };
+                                self.update = None;
+                                self.update_error = None;
+                                self.update_checked = false;
                                 self.refresh();
+                                self.check_updates();
                                 changed = true;
                             }
                         },
@@ -333,6 +344,11 @@ impl App {
                     });
                     widgets::setting_row(ui, "Precompilar al instalar", "shaders y pipelines tras compilar", |ui| {
                         if ui.checkbox(&mut self.auto_prepare, i18n::tr("precompilar la caché")).changed() {
+                            changed = true;
+                        }
+                    });
+                    widgets::setting_row(ui, "Actualizar el port", "comprueba el repo oficial al arrancar", |ui| {
+                        if ui.checkbox(&mut self.auto_update, i18n::tr("actualizar automáticamente")).changed() {
                             changed = true;
                         }
                     });

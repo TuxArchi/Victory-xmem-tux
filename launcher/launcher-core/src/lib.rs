@@ -3,12 +3,14 @@
 //!
 //! Todo lo de aquí se prueba con `victory-launcher --headless`.
 
+pub mod check;
 pub mod config;
 pub mod deps;
 pub mod detect;
 pub mod dump;
 pub mod fsr;
 pub mod i18n;
+pub mod patches;
 pub mod port;
 pub mod prepare;
 pub mod report;

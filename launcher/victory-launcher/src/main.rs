@@ -16,7 +16,6 @@ mod theme;
 mod ui;
 mod widgets;
 
-const REPO_URL: &str = "https://github.com/TuxArchi/Victory-xmem-tux";
 
 #[derive(Parser, Debug)]
 #[command(
@@ -126,7 +125,11 @@ fn resolve_port_dir(cli: &Cli) -> PathBuf {
             return cwd;
         }
     }
-    home().join("VIctory-xmem")
+    let backend = detect::choose(&detect::gpus(), "auto")
+        .ok()
+        .map(|(kind, _)| kind)
+        .unwrap_or(detect::Backend::Amd);
+    launcher_core::port::default_dir(backend)
 }
 
 fn resolve_game(cli: &Cli) -> Option<PathBuf> {
@@ -144,11 +147,6 @@ fn resolve_game(cli: &Cli) -> Option<PathBuf> {
     dump::find()
 }
 
-fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/"))
-}
 
 // ------------------------------------------------------------- diagnóstico
 
@@ -253,8 +251,14 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
         }
     }
 
+    let selection = detect::choose(&detect::gpus(), "auto");
+    let kind = match &selection {
+        Ok((kind, _)) => *kind,
+        Err(err) => bail!("{err}"),
+    };
+    let repo = launcher_core::port::repo(kind);
     let outdated =
-        runner::looks_installed(port_dir) && !runner::same_repo(port_dir, REPO_URL);
+        runner::looks_installed(port_dir) && !runner::same_repo(port_dir, repo);
     if !runner::looks_installed(port_dir) || outdated {
         if outdated {
             println!("==> el port instalado es de otro repositorio; reinstalando desde cero");
@@ -265,12 +269,12 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
         if let Err(err) = launcher_core::port::wipe(port_dir) {
             bail!("{err}");
         }
-        println!("==> clonando {} en {}", REPO_URL, port_dir.display());
+        println!("==> clonando {} en {}", repo, port_dir.display());
         if let Some(parent) = port_dir.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let status = Command::new("git")
-            .args(["clone", REPO_URL])
+            .args(["clone", repo])
             .arg(port_dir)
             .status()
             .context("no pude ejecutar git")?;
@@ -279,7 +283,16 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
         }
     }
 
-    let selection = detect::choose(&detect::gpus(), "auto");
+    if let Err(err) = launcher_core::patches::apply(
+        port_dir,
+        launcher_core::patches::for_backend(kind),
+    ) {
+        let _ = Command::new("git")
+            .args(["reset", "--hard", "HEAD"])
+            .current_dir(port_dir)
+            .status();
+        bail!("{err}");
+    }
     let (console_default, output_default, bvh_default) = match &selection {
         Ok((kind, gpu)) => config::defaults_for_gpu(Some(*kind), gpu.rdna),
         Err(_) => config::defaults_for(None),

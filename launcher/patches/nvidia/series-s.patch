@@ -1,0 +1,49 @@
+diff --git a/apps/victory/src/run.rs b/apps/victory/src/run.rs
+index b48e135..7743fa7 100644
+--- a/apps/victory/src/run.rs
++++ b/apps/victory/src/run.rs
+@@ -136,6 +136,18 @@ pub fn run(
+         Console::SeriesS => victory_hle::console::Console::SeriesS,
+     });
+     println!("console        {}", victory_hle::console::current().name());
++    // Series S: the title's upscaler picker chooses its console FidelityFX
++    // (`amd_fidelityfx_upscaler_xbox.dll`), which the host policy refuses, so
++    // every FSR pass fails and the 3D scene stays black while the interface
++    // still draws (issues #6, #39, #92, #140). Keep the title's own upscaler
++    // (6; 720p -> 1080p at a 1080p output) unless run.conf or the command line
++    // asked for another. `VICTORY_FSR_HOST=1` serves FidelityFX on the host
++    // instead; `VICTORY_UPSCALER` always wins over this default.
++    if matches!(console, Console::SeriesS) && std::env::var_os("VICTORY_UPSCALER").is_none() {
++        // SAFETY: no title code has run yet.
++        unsafe { std::env::set_var("VICTORY_UPSCALER", "6") };
++        println!("series s       upscaler: the title's own (6); the console's FidelityFX is refused on the host");
++    }
+     let dlls = victory_loader::load_title_dlls(image.info(), title_dir, &images, &wanted)?;
+     for (name, dll) in &dlls {
+         println!("title dll      {name} at {:#x}", dll.base());
+diff --git a/run.sh b/run.sh
+index d96c501..6d616a2 100755
+--- a/run.sh
++++ b/run.sh
+@@ -72,6 +72,21 @@ if [ -f "$root/run.conf" ]; then
+   set +a
+ fi
+ for kv in "$@"; do case "$kv" in *=*) export "$kv";; esac; done
++# VIctory Series S fix
++# Series S: the title's upscaler picker picks its console FidelityFX
++# (amd_fidelityfx_upscaler_xbox.dll), which the host policy refuses; its FSR
++# passes then fail and the 3D scene stays black while the interface draws.
++# Keep the title's own upscaler (720p -> 1080p at a 1080p output) unless
++# run.conf or the command line chose one. VICTORY_FSR_4K is Series X only.
++if [ "${CONSOLE:-series-x}" = series-s ]; then
++  if [ -n "${VICTORY_FSR_4K:-}" ]; then
++    echo "series s: VICTORY_FSR_4K is Series X only; left off"
++    unset VICTORY_FSR_4K
++  fi
++  if [ -z "${VICTORY_UPSCALER:-}" ]; then
++    export VICTORY_UPSCALER=6
++  fi
++fi
+ # VICTORY_UM_LAYER_DISABLE=1: without NVIDIA's layer (unified memory then
+ # falls back to copies). The layer is named in VK_INSTANCE_LAYERS, and the
+ # loader keeps a layer named there whatever its disable_environment says.

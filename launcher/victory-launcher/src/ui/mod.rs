@@ -19,7 +19,6 @@ use launcher_core::{config, deps, detect, dump, fsr, i18n, runner, updater};
 use crate::job::{spawn_detached, Job};
 use crate::{theme, widgets};
 
-pub const REPO_URL: &str = "https://github.com/TuxArchi/Victory-xmem-tux";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -84,6 +83,7 @@ struct Toast {
 enum Step {
     Deps,
     Clone,
+    Patch,
     Build,
     Prepare,
 }
@@ -91,6 +91,8 @@ enum Step {
 pub struct App {
     screen: Screen,
     port_dir: PathBuf,
+    dir_amd: PathBuf,
+    dir_nvidia: PathBuf,
     game: Option<PathBuf>,
     report: Report,
     missing: Vec<deps::Tool>,
@@ -112,6 +114,7 @@ pub struct App {
     frame_gen: bool,
     lang: i18n::Lang,
     backend: String,
+    auto_update: bool,
     selected: Option<(detect::Backend, detect::Gpu)>,
     selection_error: Option<String>,
     port_outdated: bool,
@@ -130,15 +133,21 @@ pub struct App {
     update_error: Option<String>,
     update_rx: Option<std::sync::mpsc::Receiver<Result<Option<updater::Info>, String>>>,
     update_checked: bool,
+    update_applied: bool,
 }
 
 impl App {
     pub fn new(port_dir: PathBuf) -> Self {
         let settings = Settings::load();
-        let port_dir = if !settings.dir.is_empty() && Path::new(&settings.dir).is_dir() {
+        let dir_amd = if !settings.dir.is_empty() {
             PathBuf::from(&settings.dir)
         } else {
             port_dir
+        };
+        let dir_nvidia = if !settings.dir_nvidia.is_empty() {
+            PathBuf::from(&settings.dir_nvidia)
+        } else {
+            launcher_core::port::default_dir(detect::Backend::Nvidia)
         };
 
         let backend = match settings.backend.as_str() {
@@ -154,6 +163,10 @@ impl App {
         let (selected, selection_error) = match selection {
             Ok(found) => (Some(found), None),
             Err(err) => (None, Some(err)),
+        };
+        let port_dir = match kind {
+            Some(detect::Backend::Nvidia) => dir_nvidia.clone(),
+            _ => dir_amd.clone(),
         };
 
         let lang = std::env::var("VICTORY_LAUNCHER_LANG")
@@ -193,6 +206,8 @@ impl App {
         let mut app = Self {
             screen,
             port_dir,
+            dir_amd,
+            dir_nvidia,
             game,
             report: Report::default(),
             missing: Vec::new(),
@@ -211,6 +226,7 @@ impl App {
             frame_gen: settings.frame_gen,
             lang,
             backend,
+            auto_update: settings.auto_update,
             selected,
             selection_error,
             port_outdated: false,
@@ -228,6 +244,7 @@ impl App {
             update_error: None,
             update_rx: None,
             update_checked: false,
+            update_applied: false,
         };
         app.refresh();
         app.check_updates();
@@ -251,8 +268,10 @@ impl App {
         self.report = Report::environment_with(self.game.as_deref(), &self.backend);
         self.missing = deps::missing();
         self.versions = Versions::read(&self.port_dir, self.game.as_deref());
-        self.port_outdated = runner::looks_installed(&self.port_dir)
-            && !runner::same_repo(&self.port_dir, REPO_URL);
+        self.port_outdated = self.selected.as_ref().is_some_and(|(kind, _)| {
+            runner::looks_installed(&self.port_dir)
+                && !runner::same_repo(&self.port_dir, launcher_core::port::repo(*kind))
+        });
     }
 
     fn busy(&self) -> bool {
@@ -277,7 +296,8 @@ impl App {
 
     /// Guarda preferencias y, si hay juego, `run.conf` (con idioma).
     fn save(&mut self) {
-        self.settings.dir = self.port_dir.to_string_lossy().to_string();
+        self.settings.dir = self.dir_amd.to_string_lossy().to_string();
+        self.settings.dir_nvidia = self.dir_nvidia.to_string_lossy().to_string();
         self.settings.game = self
             .game
             .as_ref()
@@ -294,6 +314,7 @@ impl App {
         self.settings.fsr_preset = self.fsr_preset.clone();
         self.settings.frame_gen = self.frame_gen;
         self.settings.backend = self.backend.clone();
+        self.settings.auto_update = self.auto_update;
         let _ = self.settings.save();
 
         if let Some(game) = self.game.clone() {
@@ -363,6 +384,7 @@ impl App {
         match step {
             Step::Deps => self.start_deps_job(),
             Step::Clone => self.start_clone_job(),
+            Step::Patch => self.start_patch_job(),
             Step::Build => self.start_build_job(),
             Step::Prepare => self.start_prepare_job(),
         }
@@ -409,8 +431,19 @@ impl App {
     }
 
     fn start_clone_job(&mut self) {
+        let Some((kind, _)) = &self.selected else {
+            self.queue.clear();
+            self.say(
+                self.selection_error
+                    .clone()
+                    .unwrap_or_else(|| "no hay una GPU compatible".to_string()),
+                true,
+            );
+            return;
+        };
+        let repo = launcher_core::port::repo(*kind);
         if runner::looks_installed(&self.port_dir)
-            && runner::same_repo(&self.port_dir, REPO_URL)
+            && runner::same_repo(&self.port_dir, repo)
         {
             self.pump();
             return;
@@ -436,11 +469,38 @@ impl App {
         let args = vec![
             "clone".to_string(),
             "--quiet".to_string(),
-            REPO_URL.to_string(),
+            repo.to_string(),
             self.port_dir.to_string_lossy().to_string(),
         ];
         let job = Job::spawn(&parent, "git", &args, &[], "descargando el port");
         self.start_job(job, "descargando el port desde GitHub");
+    }
+
+    fn start_patch_job(&mut self) {
+        let Some((kind, _)) = &self.selected else {
+            self.queue.clear();
+            self.say(
+                self.selection_error
+                    .clone()
+                    .unwrap_or_else(|| "no hay una GPU compatible".to_string()),
+                true,
+            );
+            return;
+        };
+        match launcher_core::patches::apply(
+            &self.port_dir,
+            launcher_core::patches::for_backend(*kind),
+        ) {
+            Ok(()) => self.pump(),
+            Err(err) => {
+                self.queue.clear();
+                let _ = std::process::Command::new("git")
+                    .args(["reset", "--hard", "HEAD"])
+                    .current_dir(&self.port_dir)
+                    .status();
+                self.say(err, true);
+            }
+        }
     }
 
     fn start_build_job(&mut self) {
@@ -507,12 +567,14 @@ impl App {
             self.say("todavía no está compilado: usa Instalar", true);
             return;
         }
-        if !runner::same_repo(&self.port_dir, REPO_URL) {
-            self.say(
-                "el port instalado no es Victory-xmem-tux; ejecuta Instalar / reparar",
-                true,
-            );
-            return;
+        if let Some((kind, _)) = &self.selected {
+            if !runner::same_repo(&self.port_dir, launcher_core::port::repo(*kind)) {
+                self.say(
+                    "el port instalado no es el repositorio oficial esperado; ejecuta Instalar / reparar",
+                    true,
+                );
+                return;
+            }
         }
         let Some(game) = self.game.clone() else {
             self.say("elige primero la carpeta del juego", true);
@@ -581,11 +643,16 @@ impl App {
         if !self.missing.is_empty() {
             steps.push(Step::Deps);
         }
+        let Some((kind, _)) = &self.selected else {
+            return;
+        };
+        let repo = launcher_core::port::repo(*kind);
         let outdated = runner::looks_installed(&self.port_dir)
-            && !runner::same_repo(&self.port_dir, REPO_URL);
+            && !runner::same_repo(&self.port_dir, repo);
         if !runner::looks_installed(&self.port_dir) || outdated {
             steps.push(Step::Clone);
         }
+        steps.push(Step::Patch);
         steps.push(Step::Build);
         if self.auto_prepare {
             steps.push(Step::Prepare);
@@ -605,6 +672,7 @@ impl App {
         });
         self.update_rx = Some(rx);
         self.update_checked = true;
+        self.update_applied = false;
     }
 
     fn poll_updates(&mut self) {
@@ -620,6 +688,18 @@ impl App {
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => self.update_rx = None,
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        }
+        if self.auto_update
+            && !self.update_applied
+            && !self.busy()
+            && !runner::game_running()
+            && self
+                .update
+                .as_ref()
+                .is_some_and(|info| !info.commits.is_empty())
+        {
+            self.update_applied = true;
+            self.apply_update();
         }
     }
 

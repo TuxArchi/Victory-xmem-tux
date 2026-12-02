@@ -121,14 +121,22 @@ impl App {
             ui.add_space(6.0);
             ui.add_enabled_ui(!busy && self.installed(), |ui| {
                 if widgets::primary(ui, "Comprobar").clicked() {
-                    let job = crate::job::Job::spawn(
-                        &self.port_dir,
-                        "./tools/check-upstreams.sh",
-                        &[],
-                        &[],
-                        "repos oficiales",
-                    );
-                    self.start_job(job, "comprobando repos oficiales");
+                    match launcher_core::check::script_path(&self.port_dir) {
+                        Ok(path) => {
+                            let job = crate::job::Job::spawn(
+                                &self.port_dir,
+                                "bash",
+                                &[path.to_string_lossy().to_string()],
+                                &[],
+                                "repos oficiales",
+                            );
+                            self.start_job(job, "comprobando repos oficiales");
+                        }
+                        Err(err) => self.say(
+                            format!("no pude preparar la comprobación: {err}"),
+                            true,
+                        ),
+                    }
                 }
             });
         });
@@ -303,17 +311,24 @@ impl App {
         }
     }
 
-    fn apply_update(&mut self) {
+    pub(crate) fn apply_update(&mut self) {
         let Some(info) = self.update.clone() else {
             return;
         };
         let dir = self.port_dir.clone();
+        let backend = self
+            .selected
+            .as_ref()
+            .map(|(kind, _)| *kind)
+            .unwrap_or(launcher_core::detect::Backend::Amd);
         let opts = ApplyOptions {
             rebuild: true,
             warm: info.plan.warm,
+            backend,
         };
+        let patches = launcher_core::patches::for_backend(backend);
         let job = crate::job::Job::spawn_task("actualizando el port", move |sink| {
-            match launcher_core::updater::apply(&dir, &info, opts, sink) {
+            match launcher_core::updater::apply(&dir, &info, opts, patches, sink) {
                 Ok(commit) => {
                     sink(format!("==> actualizado a {commit}"));
                     true

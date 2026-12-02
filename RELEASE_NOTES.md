@@ -1,20 +1,22 @@
-# v0.2.4
+# v0.3.0
 
-Verificación de repos oficiales.
+`Victory-xmem-tux` pasa a ser solo el launcher. El port ya no se distribuye
+dentro del repo.
 
 ## Launcher
 
-- Nueva acción **Repos oficiales** en Mantenimiento.
-- Ejecuta `tools/check-upstreams.sh` y muestra cuántos commits nuevos hay en:
+- Backend AMD/NVIDIA con repos oficiales:
   - AMD: `lobomfz/VIctory-xmem`
   - NVIDIA: `CrumbleCode/VIctory-xmem-Nvidia`
-- No cambia el port: solo informa. Las actualizaciones del launcher siguen
-  viniendo de `TuxArchi/Victory-xmem-tux`.
-
-## Port
-
-- Incluye `tools/check-upstreams.sh` y añade los remotos `amd`/`nvidia` si
-  faltan.
+- Carpetas independientes por backend.
+- Instalación desde cero del port oficial elegido.
+- Capa de parches aplicada tras clonar/actualizar.
+- Actualización desde `origin/main` del oficial, con rollback si un parche
+  deja de aplicar.
+- Actualización automática opcional en Ajustes.
+- Comprobación de repos oficiales en Mantenimiento.
+- Se mantienen: detección de GPU/VRAM/ReBAR, Series S, tamaño recursivo,
+  locale y doctor.
 
 ## Verificación
 
