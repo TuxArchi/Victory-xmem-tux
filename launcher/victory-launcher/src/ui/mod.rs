@@ -464,7 +464,7 @@ impl App {
             &self.port_dir,
             "./setup.sh",
             &[],
-            &[("XWIN_ACCEPT_LICENSE", "true")],
+            &[("XWIN_ACCEPT_LICENSE", "true"), ("ACCEPT_MS_LICENSE", "1")],
             "compilando el port",
         );
         self.start_job(job, "compilando el port (Mesa, vkd3d y victory.exe)");

@@ -264,7 +264,7 @@ impl App {
             &self.port_dir,
             "./setup.sh",
             &["fsr4".to_string()],
-            &[("XWIN_ACCEPT_LICENSE", "true")],
+            &[("XWIN_ACCEPT_LICENSE", "true"), ("ACCEPT_MS_LICENSE", "1")],
             "instalando FSR 4",
         );
         match job {

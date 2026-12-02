@@ -321,7 +321,7 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
             port_dir,
             "./setup.sh",
             &[],
-            &[("XWIN_ACCEPT_LICENSE", "true")],
+            &[("XWIN_ACCEPT_LICENSE", "true"), ("ACCEPT_MS_LICENSE", "1")],
             |line| println!("{line}"),
         )?;
         if !status.success() {

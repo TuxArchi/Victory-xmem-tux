@@ -236,7 +236,7 @@ pub fn apply(
             dir,
             "./setup.sh",
             &[],
-            &[("XWIN_ACCEPT_LICENSE", "true")],
+            &[("XWIN_ACCEPT_LICENSE", "true"), ("ACCEPT_MS_LICENSE", "1")],
             |line| sink(line.to_string()),
         )
         .map_err(|e| format!("no pude ejecutar setup.sh: {e}"))?;

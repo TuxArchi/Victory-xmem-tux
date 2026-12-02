@@ -170,9 +170,27 @@ fn locale_available(locale: &str) -> bool {
         return false;
     };
     let want = normalize_locale(locale);
-    String::from_utf8_lossy(&out.stdout)
+    let listed = String::from_utf8_lossy(&out.stdout)
         .lines()
-        .any(|line| normalize_locale(line) == want)
+        .any(|line| normalize_locale(line) == want);
+    listed && locale_works(locale)
+}
+
+/// `locale -a` puede listar un locale que setlocale no puede cargar. Se
+/// comprueba en un bash hijo, que es quien imprime el aviso.
+fn locale_works(locale: &str) -> bool {
+    let Ok(out) = Command::new("bash")
+        .args(["-c", ":"])
+        .env("LC_ALL", locale)
+        .output()
+    else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    !err.contains("setlocale") && !err.contains("LC_ALL")
 }
 
 fn normalize_locale(locale: &str) -> String {

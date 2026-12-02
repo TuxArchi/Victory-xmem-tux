@@ -1,19 +1,15 @@
-# v0.2.1
+# v0.2.2
 
-Correcciones sobre v0.2.0.
+Correcciones de instalación sobre v0.2.1.
 
 ## Launcher
 
-- Si el locale `es_ES`/`en_US` no está generado, `run.conf` usa `C.UTF-8` y
-  `LANGUAGE` en vez de dejar un locale inválido que hacía avisar a Bash.
-- Detecta si el port instalado apunta a otro repositorio (por ejemplo, una
-  instalación anterior) y obliga a reinstalar desde cero antes de jugar.
-- El instalador borra la carpeta de destino y clona `Victory-xmem-tux`.
-
-## Port
-
-- Sin cambios de comportamiento respecto a v0.2.0: AMD RADV y NVIDIA
-  `um-layer`, detección `VICTORY_GPU` y fix de Series S.
+- Pasa `ACCEPT_MS_LICENSE=1` al `setup.sh` del port combinado, que es el que
+  usa la línea NVIDIA. Antes solo pasaba `XWIN_ACCEPT_LICENSE` y la instalación
+  se detenía pidiendo aceptar la licencia del SDK.
+- Comprueba el locale ejecutándolo en un bash hijo, no solo mirando
+  `locale -a`; si `es_ES`/`en_US` no carga, `run.conf` usa `C.UTF-8`.
+- Mantiene la detección de port antiguo y la reinstalación desde cero.
 
 ## Verificación
 
