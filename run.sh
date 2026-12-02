@@ -72,6 +72,21 @@ if [ -f "$root/run.conf" ]; then
   set +a
 fi
 for kv in "$@"; do case "$kv" in *=*) export "$kv";; esac; done
+# VIctory Series S fix
+# Series S: the title's upscaler picker picks its console FidelityFX
+# (amd_fidelityfx_upscaler_xbox.dll), which the host policy refuses; its FSR
+# passes then fail and the 3D scene stays black while the interface draws.
+# Keep the title's own upscaler (720p -> 1080p at a 1080p output) unless
+# run.conf or the command line chose one. VICTORY_FSR_4K is Series X only.
+if [ "${CONSOLE:-series-x}" = series-s ]; then
+  if [ -n "${VICTORY_FSR_4K:-}" ]; then
+    echo "series s: VICTORY_FSR_4K is Series X only; left off"
+    unset VICTORY_FSR_4K
+  fi
+  if [ -z "${VICTORY_UPSCALER:-}" ]; then
+    export VICTORY_UPSCALER=6
+  fi
+fi
 # VICTORY_UM_LAYER_DISABLE=1: without NVIDIA's layer (unified memory then
 # falls back to copies). The layer is named in VK_INSTANCE_LAYERS, and the
 # loader keeps a layer named there whatever its disable_environment says.
