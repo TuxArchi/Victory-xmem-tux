@@ -93,23 +93,23 @@ impl App {
             ui.add_space(8.0);
             widgets::card(ui, |ui| {
                 ui.label(RichText::new("Diagnóstico del port").strong());
-            widgets::nota(
-                ui,
-                "Comprueba driver, módulos, ReBAR, Vulkan y memoria para el backend elegido.",
-            );
-            ui.add_space(6.0);
-            ui.add_enabled_ui(!busy && self.installed(), |ui| {
-                if widgets::primary(ui, "Ejecutar doctor").clicked() {
-                    let job = crate::job::Job::spawn(
-                        &self.port_dir,
-                        "./run.sh",
-                        &["doctor".to_string()],
-                        &[],
-                        "doctor del port",
-                    );
-                    self.start_job(job, "diagnóstico del port");
-                }
-            });
+                widgets::nota(
+                    ui,
+                    "Comprueba driver, módulos, ReBAR, Vulkan y memoria para el backend elegido.",
+                );
+                ui.add_space(6.0);
+                ui.add_enabled_ui(!busy && self.installed(), |ui| {
+                    if widgets::primary(ui, "Ejecutar doctor").clicked() {
+                        let job = crate::job::Job::spawn(
+                            &self.port_dir,
+                            "./run.sh",
+                            &["doctor".to_string()],
+                            &[],
+                            "doctor del port",
+                        );
+                        self.start_job(job, "diagnóstico del port");
+                    }
+                });
             });
         }
 
@@ -134,10 +134,9 @@ impl App {
                             );
                             self.start_job(job, "comprobando repos oficiales");
                         }
-                        Err(err) => self.say(
-                            format!("no pude preparar la comprobación: {err}"),
-                            true,
-                        ),
+                        Err(err) => {
+                            self.say(format!("no pude preparar la comprobación: {err}"), true)
+                        }
                     }
                 }
             });
@@ -187,7 +186,7 @@ impl App {
             ui.label(RichText::new(i18n::tr("Actualizaciones")).strong());
             widgets::nota(
                 ui,
-                "El port se actualiza desde TuxArchi; usa Repos oficiales para comprobar AMD/NVIDIA.",
+                "El port se actualiza desde el repositorio oficial clonado; usa Repos oficiales para comprobar AMD/NVIDIA.",
             );
             if let Some(err) = &self.update_error {
                 ui.label(RichText::new(err).size(theme::NOTE).color(theme::WARN));
@@ -228,7 +227,29 @@ impl App {
                         self.apply_update();
                     }
                 });
+                let patch_failed = self
+                    .update_error
+                    .as_deref()
+                    .is_some_and(|err| err.contains("parche"));
+                if patch_failed {
+                    ui.add_enabled_ui(!busy && has_update, |ui| {
+                        if ui.button("Actualizar sin parches").clicked() {
+                            self.apply_update_without_patches();
+                        }
+                    });
+                }
             });
+            if self
+                .update_error
+                .as_deref()
+                .is_some_and(|err| err.contains("parche"))
+            {
+                widgets::nota(
+                    ui,
+                    "Actualizar sin parches deja el port al día, pero sin el fix de Series S. \
+                     Sirve para desbloquearte hasta que salga un launcher con el parche revisado.",
+                );
+            }
         });
     }
 
@@ -314,9 +335,19 @@ impl App {
     }
 
     pub(crate) fn apply_update(&mut self) {
+        self.start_update(false);
+    }
+
+    /// Última salida: actualizar el port saltándose los parches propios.
+    pub(crate) fn apply_update_without_patches(&mut self) {
+        self.start_update(true);
+    }
+
+    fn start_update(&mut self, skip_patches: bool) {
         let Some(info) = self.update.clone() else {
             return;
         };
+        self.update_error = None;
         let dir = self.port_dir.clone();
         let backend = self
             .selected
@@ -328,7 +359,11 @@ impl App {
             warm: info.plan.warm,
             backend,
         };
-        let patches = launcher_core::patches::for_backend(backend);
+        let patches = if skip_patches {
+            &[][..]
+        } else {
+            launcher_core::patches::for_backend(backend)
+        };
         let job = crate::job::Job::spawn_task("actualizando el port", move |sink| {
             match launcher_core::updater::apply(&dir, &info, opts, patches, sink) {
                 Ok(commit) => {

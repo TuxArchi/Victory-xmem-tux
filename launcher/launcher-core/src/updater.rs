@@ -195,10 +195,11 @@ pub fn apply(
         info.current, info.target
     ));
 
-    let status = crate::runner::run_streamed(dir, "git", &["reset", "--hard", "origin/main"], |line| {
-        sink(line.to_string())
-    })
-    .map_err(|e| format!("no pude ejecutar git reset: {e}"))?;
+    let status =
+        crate::runner::run_streamed(dir, "git", &["reset", "--hard", "origin/main"], |line| {
+            sink(line.to_string())
+        })
+        .map_err(|e| format!("no pude ejecutar git reset: {e}"))?;
     if !status.success() {
         return Err("no pude mover el port al commit oficial".to_string());
     }

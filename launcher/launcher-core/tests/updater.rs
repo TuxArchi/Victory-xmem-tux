@@ -69,13 +69,9 @@ fn detects_and_applies_script_only_update() {
         info.commits
     );
 
-    let commit = launcher_core::updater::apply(
-        &work,
-        &info,
-        Default::default(),
-        &[],
-        &|line| println!("{line}"),
-    )
+    let commit = launcher_core::updater::apply(&work, &info, Default::default(), &[], &|line| {
+        println!("{line}")
+    })
     .expect("apply");
     assert!(!commit.is_empty());
     let text = std::fs::read_to_string(work.join("run.sh")).unwrap();

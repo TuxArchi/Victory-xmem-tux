@@ -50,10 +50,7 @@ pub fn wipe(dir: &Path) -> Result<(), String> {
         Ok(_) => std::fs::remove_file(dir)
             .map_err(|e| tr_args("no pude borrar {}: {}", &[&dir.display(), &e])),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(tr_args(
-            "no pude borrar {}: {}",
-            &[&dir.display(), &e],
-        )),
+        Err(e) => Err(tr_args("no pude borrar {}: {}", &[&dir.display(), &e])),
     }
 }
 

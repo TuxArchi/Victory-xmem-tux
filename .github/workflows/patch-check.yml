@@ -1,0 +1,46 @@
+name: patch-check
+
+on:
+  schedule:
+    # Cada día a las 06:00 UTC: si el oficial cambia el contexto de un parche,
+    # el fallo se ve aquí antes de que lo sufra una actualización.
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+  push:
+    paths:
+      - "launcher/patches/**"
+      - ".github/workflows/patch-check.yml"
+
+jobs:
+  patches:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: AMD
+            repo: https://github.com/lobomfz/VIctory-xmem
+            dir: amd
+          - name: NVIDIA
+            repo: https://github.com/CrumbleCode/VIctory-xmem-Nvidia
+            dir: nvidia
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clonar el port oficial
+        run: git clone --depth 1 "${{ matrix.repo }}" /tmp/port
+
+      - name: Comprobar que los parches aplican
+        run: |
+          status=0
+          shopt -s nullglob
+          for p in launcher/patches/${{ matrix.dir }}/*.patch; do
+            echo "== $p"
+            if git -C /tmp/port apply --check "$GITHUB_WORKSPACE/$p"; then
+              echo "OK"
+            else
+              echo "::error file=$p::el parche ${{ matrix.name }} ya no aplica contra el oficial"
+              status=1
+            fi
+          done
+          exit $status

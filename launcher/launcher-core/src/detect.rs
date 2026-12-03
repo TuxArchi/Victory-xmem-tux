@@ -639,11 +639,7 @@ impl Report {
                     }
                 };
                 r.push(Check::new("GPU", Status::Ok, detail));
-                r.push(Check::new(
-                    "Backend",
-                    Status::Ok,
-                    kind.label().to_string(),
-                ));
+                r.push(Check::new("Backend", Status::Ok, kind.label().to_string()));
                 if kind == Backend::Nvidia {
                     let driver = g.driver.as_deref().unwrap_or("");
                     let status = if driver.is_empty() {
@@ -689,10 +685,9 @@ impl Report {
                                 "ReBAR off (BAR1 {bar} MiB): activa Above 4G Decoding y Re-Size BAR"
                             ),
                         ),
-                        Some(bar) if vram_mb > 0 && bar < vram_mb => (
-                            Status::Warn,
-                            format!("BAR1 {bar} MiB < VRAM {vram_mb} MiB"),
-                        ),
+                        Some(bar) if vram_mb > 0 && bar < vram_mb => {
+                            (Status::Warn, format!("BAR1 {bar} MiB < VRAM {vram_mb} MiB"))
+                        }
                         Some(bar) => (Status::Ok, format!("BAR1 {bar} MiB")),
                         None => (
                             Status::Warn,

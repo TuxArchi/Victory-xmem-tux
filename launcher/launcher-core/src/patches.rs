@@ -66,8 +66,22 @@ fn git_apply(dir: &Path, args: &[&str], text: &str) -> Result<Applied, String> {
     })
 }
 
+/// Intenta el merge a tres bandas. `git apply -3` implica `--index`, así que
+/// después se deja el cambio sin preparar, como el resto de parches.
+fn apply_three_way(dir: &Path, text: &str) -> Result<Applied, String> {
+    let applied = git_apply(dir, &["-3"], text)?;
+    if applied.ok {
+        let _ = Command::new("git")
+            .args(["reset", "-q"])
+            .current_dir(dir)
+            .status();
+    }
+    Ok(applied)
+}
+
 /// Aplica los parches de un backend. Es idempotente: si un parche ya estaba
-/// aplicado, se salta.
+/// aplicado, se salta. Si el contexto se movió pero el cambio sigue teniendo
+/// sentido, el merge a tres bandas lo coloca igualmente.
 pub fn apply(dir: &Path, patches: &[Patch]) -> Result<(), String> {
     for patch in patches {
         let check = git_apply(dir, &["--check"], patch.text)?;
@@ -85,13 +99,20 @@ pub fn apply(dir: &Path, patches: &[Patch]) -> Result<(), String> {
         if reverse.ok {
             continue;
         }
-        let detail = if check.stderr.is_empty() {
-            reverse.stderr
+        let three = apply_three_way(dir, patch.text)?;
+        if three.ok {
+            continue;
+        }
+        let detail = if !three.stderr.is_empty() {
+            &three.stderr
+        } else if !check.stderr.is_empty() {
+            &check.stderr
         } else {
-            check.stderr
+            &reverse.stderr
         };
         return Err(format!(
-            "el parche {} ya no aplica (el port oficial cambió): {}",
+            "el parche {} ya no aplica (el port oficial cambió): {}. \
+             Actualiza el launcher para recibir un parche revisado.",
             patch.name, detail
         ));
     }

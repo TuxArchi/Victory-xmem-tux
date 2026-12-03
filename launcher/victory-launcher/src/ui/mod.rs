@@ -19,7 +19,6 @@ use launcher_core::{config, deps, detect, dump, fsr, i18n, runner, updater};
 use crate::job::{spawn_detached, Job};
 use crate::{theme, widgets};
 
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Inicio,
@@ -442,9 +441,7 @@ impl App {
             return;
         };
         let repo = launcher_core::port::repo(*kind);
-        if runner::looks_installed(&self.port_dir)
-            && runner::same_repo(&self.port_dir, repo)
-        {
+        if runner::looks_installed(&self.port_dir) && runner::same_repo(&self.port_dir, repo) {
             self.pump();
             return;
         }
@@ -647,8 +644,8 @@ impl App {
             return;
         };
         let repo = launcher_core::port::repo(*kind);
-        let outdated = runner::looks_installed(&self.port_dir)
-            && !runner::same_repo(&self.port_dir, repo);
+        let outdated =
+            runner::looks_installed(&self.port_dir) && !runner::same_repo(&self.port_dir, repo);
         if !runner::looks_installed(&self.port_dir) || outdated {
             steps.push(Step::Clone);
         }
@@ -884,13 +881,25 @@ impl eframe::App for App {
                     self.say(format!("{title}: terminado"), false);
                     if title.contains("compilando") {
                         if let Some((kind, _)) = &self.selected {
-                            let _ = std::fs::write(
-                                self.port_dir.join(".victory-backend"),
-                                kind.id(),
-                            );
+                            let _ =
+                                std::fs::write(self.port_dir.join(".victory-backend"), kind.id());
                         }
                     }
                 } else {
+                    if title.contains("actualizando el port") {
+                        let patch_failed = self.job.as_ref().is_some_and(|job| {
+                            job.tail(120)
+                                .iter()
+                                .any(|line| line.contains("ya no aplica"))
+                        });
+                        if patch_failed {
+                            self.update_error = Some(
+                                "Un parche del launcher ya no aplica con el port oficial. \
+                                 Puedes actualizar sin parches; el fix de Series S no se aplicará."
+                                    .to_string(),
+                            );
+                        }
+                    }
                     self.say(format!("{title}: terminó con errores"), true);
                     self.queue.clear();
                 }

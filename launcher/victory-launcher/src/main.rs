@@ -16,7 +16,6 @@ mod theme;
 mod ui;
 mod widgets;
 
-
 #[derive(Parser, Debug)]
 #[command(
     name = "victory-launcher",
@@ -147,7 +146,6 @@ fn resolve_game(cli: &Cli) -> Option<PathBuf> {
     dump::find()
 }
 
-
 // ------------------------------------------------------------- diagnóstico
 
 fn check(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> {
@@ -257,14 +255,16 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
         Err(err) => bail!("{err}"),
     };
     let repo = launcher_core::port::repo(kind);
-    let outdated =
-        runner::looks_installed(port_dir) && !runner::same_repo(port_dir, repo);
+    let outdated = runner::looks_installed(port_dir) && !runner::same_repo(port_dir, repo);
     if !runner::looks_installed(port_dir) || outdated {
         if outdated {
             println!("==> el port instalado es de otro repositorio; reinstalando desde cero");
         }
         if port_dir.exists() {
-            println!("==> instalación desde cero: borrando {}", port_dir.display());
+            println!(
+                "==> instalación desde cero: borrando {}",
+                port_dir.display()
+            );
         }
         if let Err(err) = launcher_core::port::wipe(port_dir) {
             bail!("{err}");
@@ -283,10 +283,9 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
         }
     }
 
-    if let Err(err) = launcher_core::patches::apply(
-        port_dir,
-        launcher_core::patches::for_backend(kind),
-    ) {
+    if let Err(err) =
+        launcher_core::patches::apply(port_dir, launcher_core::patches::for_backend(kind))
+    {
         let _ = Command::new("git")
             .args(["reset", "--hard", "HEAD"])
             .current_dir(port_dir)
@@ -364,7 +363,6 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
     );
     Ok(ExitCode::SUCCESS)
 }
-
 
 // --------------------------------------------------------------- actualizar
 
