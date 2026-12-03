@@ -46,6 +46,34 @@ impl App {
                     );
                 }
             }
+        } else if self.capturing_zrox_key {
+            let pressed = ui.input(|input| {
+                input.events.iter().find_map(|event| match event {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some((*key, *modifiers)),
+                    _ => None,
+                })
+            });
+            if let Some((key, modifiers)) = pressed {
+                let plain = !(modifiers.ctrl || modifiers.shift || modifiers.alt);
+                if key == egui::Key::Escape && plain {
+                    self.capturing_zrox_key = false;
+                } else if let Some(name) = zrox_key_from_egui(key, modifiers) {
+                    self.zrox_key = name;
+                    self.capturing_zrox_key = false;
+                    changed = true;
+                } else {
+                    self.say(
+                        "Z-ROX no admite esa tecla; usa letras, números, F1–F12, flechas o Espacio",
+                        true,
+                    );
+                    self.capturing_zrox_key = false;
+                }
+            }
         }
 
         egui::ScrollArea::vertical()
@@ -278,22 +306,44 @@ impl App {
                         |ui| {
                             ui.horizontal(|ui| {
                                 let mut key = self.zrox_key.clone();
-                                if ui
-                                    .add(
-                                        egui::TextEdit::singleline(&mut key)
-                                            .desired_width(110.0)
-                                            .hint_text("F4"),
-                                    )
-                                    .changed()
-                                {
+                                let text = ui.add(
+                                    egui::TextEdit::singleline(&mut key)
+                                        .desired_width(110.0)
+                                        .hint_text("F4"),
+                                );
+                                if text.changed() {
                                     self.zrox_key = key;
                                     changed = true;
                                 }
+                                let label = if self.capturing_zrox_key {
+                                    "Pulsa una tecla…"
+                                } else {
+                                    "Grabar"
+                                };
+                                if ui.button(label).clicked() {
+                                    if self.capturing_zrox_key {
+                                        self.capturing_zrox_key = false;
+                                    } else {
+                                        text.surrender_focus();
+                                        self.capturing_menu_key = false;
+                                        self.capturing_zrox_key = true;
+                                    }
+                                }
                                 if ui.small_button("F4").clicked() {
                                     self.zrox_key = launcher_core::zrox::DEFAULT_KEY.to_string();
+                                    self.capturing_zrox_key = false;
                                     changed = true;
                                 }
                             });
+                            if self.capturing_zrox_key {
+                                ui.label(
+                                    RichText::new(
+                                        "Pulsa la tecla o combinación (Ctrl+K, Shift+F5…); Esc cancela.",
+                                    )
+                                    .size(theme::NOTE)
+                                    .color(theme::WARN),
+                                );
+                            }
                             if self.zrox_key.trim().is_empty() {
                                 ui.label(
                                     RichText::new("vacío: se usará F4")
@@ -390,6 +440,7 @@ impl App {
                                             self.capturing_menu_key = false;
                                         } else {
                                             text.surrender_focus();
+                                            self.capturing_zrox_key = false;
                                             self.capturing_menu_key = true;
                                         }
                                     }
@@ -690,6 +741,7 @@ impl App {
         self.pipeline_progress = true;
         self.menu_key = "F1".to_string();
         self.capturing_menu_key = false;
+        self.capturing_zrox_key = false;
         self.zrox_enabled = false;
         self.zrox_key = launcher_core::zrox::DEFAULT_KEY.to_string();
         self.fsr4 = false;
@@ -797,6 +849,53 @@ fn menu_key_from_egui(key: egui::Key) -> Option<String> {
     menu_key_supported(&name).then(|| key.name().to_string())
 }
 
+fn zrox_key_from_egui(key: egui::Key, modifiers: egui::Modifiers) -> Option<String> {
+    let name = key.name();
+    let supported = if name.len() == 1 {
+        let byte = name.as_bytes()[0];
+        byte.is_ascii_uppercase() || byte.is_ascii_digit()
+    } else if let Some(number) = name.strip_prefix('F').and_then(|s| s.parse::<u8>().ok()) {
+        (1..=12).contains(&number)
+    } else {
+        matches!(
+            name,
+            "Backspace"
+                | "Tab"
+                | "Enter"
+                | "Escape"
+                | "Space"
+                | "PageUp"
+                | "PageDown"
+                | "End"
+                | "Home"
+                | "Left"
+                | "Up"
+                | "Right"
+                | "Down"
+                | "Insert"
+                | "Delete"
+                | "Comma"
+                | "Minus"
+                | "Period"
+        )
+    };
+    if !supported {
+        return None;
+    }
+    let mut parts = Vec::new();
+    if modifiers.ctrl {
+        parts.push("Ctrl");
+    }
+    if modifiers.shift {
+        parts.push("Shift");
+    }
+    if modifiers.alt {
+        parts.push("Alt");
+    }
+    parts.push(name);
+    Some(parts.join("+"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -828,5 +927,43 @@ mod tests {
         assert_eq!(menu_key_from_egui(egui::Key::F12).as_deref(), Some("F12"));
         assert_eq!(menu_key_from_egui(egui::Key::F3), None);
         assert_eq!(menu_key_from_egui(egui::Key::Escape), None);
+    }
+
+    #[test]
+    fn zrox_capture_builds_chords() {
+        assert_eq!(
+            zrox_key_from_egui(egui::Key::K, egui::Modifiers::default()).as_deref(),
+            Some("K")
+        );
+        assert_eq!(
+            zrox_key_from_egui(
+                egui::Key::K,
+                egui::Modifiers {
+                    ctrl: true,
+                    ..Default::default()
+                }
+            )
+            .as_deref(),
+            Some("Ctrl+K")
+        );
+        assert_eq!(
+            zrox_key_from_egui(
+                egui::Key::F5,
+                egui::Modifiers {
+                    shift: true,
+                    ..Default::default()
+                }
+            )
+            .as_deref(),
+            Some("Shift+F5")
+        );
+        assert_eq!(
+            zrox_key_from_egui(egui::Key::Slash, egui::Modifiers::default()),
+            None
+        );
+        assert_eq!(
+            zrox_key_from_egui(egui::Key::F13, egui::Modifiers::default()),
+            None
+        );
     }
 }

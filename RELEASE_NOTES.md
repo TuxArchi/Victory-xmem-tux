@@ -1,39 +1,33 @@
-# v0.7.1
+# v0.7.2
 
-La tecla del menú del juego puede ser cualquier tecla, no solo F1–F12.
+Captura de tecla también para el menú de Z-ROX.
+
+## Menú Z-ROX
+
+- El campo de tecla de Z-ROX tiene ahora el mismo botón **Grabar** que el menú
+  del juego.
+- Al pulsarlo, la siguiente tecla o combinación queda capturada:
+  - letras y números: `K`, `7`
+  - funciones: `F1`–`F12`
+  - `Espacio`, `Tab`, `Retroceso`, `Enter`, `Esc`, `Inicio`, `Fin`, `RePág`,
+    `AvPág`, `Insert`, `Supr`, flechas
+  - `,`, `-`, `.`
+  - combinaciones con `Ctrl`, `Shift` o `Alt`: `Ctrl+K`, `Shift+F5`…
+- `Esc` cancela la captura; el botón `F4` vuelve al valor por defecto.
+- Se mantiene el aviso si eliges una tecla que ya usa el trainer (`F5`–`F12`).
+
+La captura también funciona escribiendo el nombre a mano en el campo, como
+antes.
 
 ## Menú del juego
 
-En **Ajustes → Menú del juego** (port AMD):
-
-- Campo de texto para escribir la tecla y botón **Grabar**: pulsa la tecla que
-  quieras y queda capturada.
-- Acepta letras (`A`–`Z`), números (`0`–`9`), `F1`–`F24`, `Espacio`, `Tab`,
-  `Retroceso`, `Inicio`, `Fin`, `RePág`, `AvPág` y signos como `-`, `=`, `,`,
-  `.`, `/`, `;`, `'`, `[`, `]`, `\` o `` ` ``.
-- Las teclas que usa el propio menú siguen reservadas: flechas, `Enter`, `Esc`,
-  `Supr`, `F3` (panel) y `F10` (guardar y reiniciar).
-- Se guarda en `VICTORY_MENU_KEY` y se aplica al próximo arranque.
-- Al cerrar el menú con esa tecla o `Esc`, los cambios se guardan solos. `F10`
-  sigue guardando y reiniciando para aplicarlos.
-
-## Parche del port
-
-Se amplía `menu-key-and-save.patch`:
-
-- Parser de cualquier tecla soportada, no solo `F1`–`F12`.
-- `F1` si el valor falta, no es válido o pisa una tecla del menú.
-- Guardado explícito al cerrar.
-- El panel y el pie del menú muestran la tecla configurada.
-
-El parche se aplica al instalar o actualizar el port y requiere recompilar
-`victory.exe`. En esta instalación ya se aplicó y se reconstruyó.
+Sin cambios respecto a v0.7.1: cualquier tecla soportada, guardado al cerrar y
+`VICTORY_MENU_KEY`.
 
 ## Verificación
 
-- `cargo test` del launcher (incluye captura y validación de teclas).
-- `cargo check` y build del port AMD con el parche.
-- PR upstream actualizado: <https://github.com/lobomfz/VIctory-xmem/pull/389>
+- `cargo test` del launcher, con pruebas de captura y combinaciones.
+- UI revisada en Ajustes.
 
 ```sh
 sha256sum -c SHA256SUMS

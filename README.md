@@ -86,7 +86,8 @@ instalar o actualizar. El port NVIDIA todavía no tiene este menú.
 El lanzador puede inyectar el menú mod externo **Z-ROX** en el juego:
 
 - **Ajustes → Menú Z-ROX → Activar menú**.
-- **Tecla del menú**: `F4` por defecto (acepta `F2`, `Ctrl+F4`, `K`…).
+- **Tecla del menú**: `F4` por defecto. Se puede escribir o pulsar **Grabar** y
+  capturar una tecla o combinación (`K`, `Ctrl+K`, `Shift+F5`…).
 - **Z-ROX.exe**: importa el `.exe` o el zip del mod. El lanzador no incluye ni
   redistribuye Z-ROX; usa tu propia copia.
 
