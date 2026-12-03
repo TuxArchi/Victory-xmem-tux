@@ -1,27 +1,42 @@
-# v0.4.2
+# v0.5.0
 
-Quita el último parche propio y evita dejar archivos con conflictos.
+Ventana con barra de progreso mientras el port prepara los pipelines después de
+la primera partida.
 
-## Parches
+## Qué hace
 
-- El fix de Series S de AMD ya está en el `main` oficial (`45591b0`), así que
-  el parche `series-s.patch` sobraba.
-- La línea NVIDIA ya no tenía parches desde v0.4.1.
-- Ahora mismo el lanzador no aplica ningún parche: instala y actualiza el
-  oficial tal cual.
-- El motor de parches ya no acepta un merge a tres bandas con conflictos.
-  Antes podía dejar `<<<<<<<` en `run.rs`; ahora revierte el árbol y devuelve
-  el error, en vez de compilar un archivo a medias.
+- Cuando el juego cierra para preparar pipelines (PR #333 del port), se abre una
+  ventana aparte con:
+  - barra de progreso y porcentaje;
+  - pipelines hechos / totales;
+  - ritmo actual (pipelines/s);
+  - tiempo transcurrido y tiempo restante estimado.
+- La ventana la abre un vigilante en segundo plano, no el lanzador principal.
+  Por eso funciona aunque **Cerrar al jugar** esté activado y el lanzador ya se
+  haya cerrado.
+- Si la preparación termina (`85505 made in 372 s`), muestra **Listo. Abriendo
+  el juego…** y se cierra a los 6 s.
+- Si el juego se cierra a mitad, avisa de que se reanudará en el próximo
+  arranque.
+- No hay botón de cancelar: cerrar la ventana no detiene la preparación.
 
-## Actualización desde v0.4.1
+## Ajustes
 
-Si viste el error `series-s.patch ya no aplica`, el port ya está en el `main`
-oficial y limpio. Abre v0.4.2 e instala o actualiza: no hay parche que aplicar.
+Nueva opción **Progreso de pipelines** en Ajustes → Comportamiento, activada por
+defecto. Si se desactiva, el lanzador se comporta como antes.
 
-## GPU
+Solo aparece cuando hay una primera preparación pendiente (menos de 20.000
+pipelines conocidos). En partidas normales no se lanza ningún proceso extra.
 
-Se mantiene lo de v0.4.0/v0.4.1: cualquier AMD o NVIDIA se acepta, con avisos
-y perfil de bajo consumo si está por debajo de lo probado.
+## Detalles técnicos
+
+- El progreso se lee de `local/run/last.log` de forma incremental, siguiendo el
+  symlink cuando `run.sh` reinicia el juego.
+- Se contemplan tanto el avance `N of M, S s` como la línea final
+  `N made in S s`, porque el `warm` puede terminar con menos pipelines de los
+  previstos.
+- El vigilante y la ventana van en su propia sesión (`setsid`), así que
+  sobreviven al cierre del lanzador y no heredan el montaje del AppImage.
 
 ## Verificación
 

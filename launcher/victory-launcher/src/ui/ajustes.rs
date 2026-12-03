@@ -349,6 +349,18 @@ impl App {
                             changed = true;
                         }
                     });
+                    widgets::setting_row(ui, "Progreso de pipelines", "barra al prepararlos tras la primera partida", |ui| {
+                        if ui.checkbox(&mut self.pipeline_progress, i18n::tr("mostrar la ventana")).changed() {
+                            changed = true;
+                        }
+                        if self.pipeline_progress {
+                            ui.label(
+                                RichText::new("funciona aunque el lanzador esté cerrado")
+                                    .size(theme::NOTE)
+                                    .color(theme::MUTED),
+                            );
+                        }
+                    });
                     widgets::setting_row(ui, "Precompilar al instalar", "shaders y pipelines tras compilar", |ui| {
                         if ui.checkbox(&mut self.auto_prepare, i18n::tr("precompilar la caché")).changed() {
                             changed = true;
@@ -450,6 +462,7 @@ impl App {
         self.rt = rt;
         self.close_on_play = true;
         self.auto_prepare = true;
+        self.pipeline_progress = true;
         self.fsr4 = false;
         self.frame_gen = false;
         self.settings.zoom = 1.0;

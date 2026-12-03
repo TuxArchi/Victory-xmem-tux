@@ -14,6 +14,7 @@ use launcher_core::{config, deps, detect, dump, runner, version};
 mod job;
 mod theme;
 mod ui;
+mod watch;
 mod widgets;
 
 #[derive(Parser, Debug)]
@@ -74,10 +75,40 @@ struct Cli {
     /// Diagnóstico en JSON
     #[arg(long)]
     json: bool,
+
+    /// Interno: vigila una partida y abre la ventana de progreso de pipelines
+    #[arg(long, value_name = "RUTA", hide = true)]
+    wait_pipelines: Option<PathBuf>,
+
+    /// Interno: muestra la ventana de progreso de pipelines
+    #[arg(long, value_name = "RUTA", hide = true)]
+    progress_window: Option<PathBuf>,
+
+    /// Interno: PID de `run.sh` que prepara los pipelines
+    #[arg(long, value_name = "PID", hide = true)]
+    run_pid: Option<u32>,
+
+    /// Interno: ejecutable que abrirá la ventana de progreso
+    #[arg(long, value_name = "RUTA", hide = true)]
+    launcher_exe: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+
+    // Ventana de progreso y vigilante: procesos internos del lanzador.
+    if let Some(dir) = cli.progress_window.clone() {
+        return match ui::progreso::run(dir, cli.run_pid.unwrap_or(0)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if let Some(dir) = cli.wait_pipelines.clone() {
+        return watch::run(dir, cli.run_pid.unwrap_or(0), cli.launcher_exe.clone());
+    }
 
     // Sin ninguna orden de línea de comandos, se abre la interfaz.
     if !cli.headless && !cli.check && !cli.install && !cli.update {

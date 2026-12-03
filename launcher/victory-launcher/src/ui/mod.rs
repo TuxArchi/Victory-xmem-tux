@@ -4,9 +4,12 @@ mod ajustes;
 mod inicio;
 mod mantenimiento;
 mod partidas;
+pub(crate) mod progreso;
 mod registro;
 
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, RichText};
@@ -108,6 +111,7 @@ pub struct App {
     rt: bool,
     close_on_play: bool,
     auto_prepare: bool,
+    pipeline_progress: bool,
     fsr4: bool,
     fsr_preset: String,
     frame_gen: bool,
@@ -220,6 +224,7 @@ impl App {
             rt: settings.rt || rt,
             close_on_play: settings.close_on_play,
             auto_prepare: settings.auto_prepare,
+            pipeline_progress: settings.pipeline_progress,
             fsr4: settings.fsr4,
             fsr_preset,
             frame_gen: settings.frame_gen,
@@ -317,6 +322,7 @@ impl App {
         self.settings.screen = self.screen.code().to_string();
         self.settings.close_on_play = self.close_on_play;
         self.settings.auto_prepare = self.auto_prepare;
+        self.settings.pipeline_progress = self.pipeline_progress;
         self.settings.fsr4 = self.fsr4;
         self.settings.fsr_preset = self.fsr_preset.clone();
         self.settings.frame_gen = self.frame_gen;
@@ -620,17 +626,70 @@ impl App {
             let _ = config::apply_memory_profile(&self.port_dir, *kind, gpu);
         }
         match spawn_detached(&self.port_dir, "./run.sh", &["play".to_string()]) {
-            Ok(()) => {
+            Ok(run) => {
                 self.say(
                     "juego lanzado; tarda ~1 min en abrir la ventana (F3 muestra el overlay)",
                     false,
                 );
+                if self.pipeline_progress
+                    && launcher_core::pipelines::first_run_expected(&self.port_dir)
+                {
+                    self.spawn_pipeline_watcher(run.pid);
+                    self.say(
+                        "si el juego cierra para preparar pipelines, se abrirá una ventana con el progreso",
+                        false,
+                    );
+                }
                 if self.close_on_play {
                     self.close_at = Some(Instant::now() + Duration::from_millis(1500));
                 }
             }
             Err(err) => self.say(format!("no pude lanzar el juego: {err}"), true),
         }
+    }
+
+    /// Lanza el vigilante que abrirá la ventana de progreso si el juego cierra
+    /// para preparar pipelines. Va en su propia sesión: sobrevive al cierre del
+    /// lanzador.
+    fn spawn_pipeline_watcher(&self, run_pid: u32) {
+        let exe = std::env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .filter(|path| path.is_file())
+            .or_else(|| std::env::current_exe().ok());
+        let Some(exe) = exe else {
+            return;
+        };
+        let port_dir =
+            std::fs::canonicalize(&self.port_dir).unwrap_or_else(|_| self.port_dir.clone());
+        let mut command = std::process::Command::new(&exe);
+        command
+            .arg("--wait-pipelines")
+            .arg(&port_dir)
+            .arg("--run-pid")
+            .arg(run_pid.to_string())
+            .arg("--launcher-exe")
+            .arg(&exe)
+            .current_dir(&port_dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        for var in [
+            "APPIMAGE",
+            "APPDIR",
+            "ARGV0",
+            "OWD",
+            "LD_LIBRARY_PATH",
+            "LD_PRELOAD",
+        ] {
+            command.env_remove(var);
+        }
+        unsafe {
+            command.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+        let _ = command.spawn();
     }
 
     fn install(&mut self) {

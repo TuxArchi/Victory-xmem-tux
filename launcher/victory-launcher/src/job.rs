@@ -160,8 +160,14 @@ impl Job {
     }
 }
 
+/// `run.sh play` lanzado sin bloquear, con su PID para poder vigilarlo.
+#[derive(Clone)]
+pub struct GameRun {
+    pub pid: u32,
+}
+
 /// Lanza el juego sin bloquear y sin ventana de terminal.
-pub fn spawn_detached(dir: &Path, program: &str, args: &[String]) -> std::io::Result<()> {
+pub fn spawn_detached(dir: &Path, program: &str, args: &[String]) -> std::io::Result<GameRun> {
     let mut cmd = Command::new(program);
     cmd.args(args)
         .current_dir(dir)
@@ -186,10 +192,12 @@ pub fn spawn_detached(dir: &Path, program: &str, args: &[String]) -> std::io::Re
             Ok(())
         });
     }
-    let mut child = cmd.spawn()?;
+    let child = cmd.spawn()?;
+    let pid = child.id();
     // Recoger al hijo evita que quede como <defunct>.
     std::thread::spawn(move || {
+        let mut child = child;
         let _ = child.wait();
     });
-    Ok(())
+    Ok(GameRun { pid })
 }

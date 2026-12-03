@@ -377,4 +377,34 @@ const EN: &[(&str, &str)] = &[
     ),
     ("no voy a borrar {}", "refusing to remove {}"),
     ("no pude borrar {}: {}", "could not remove {}: {}"),
+    // progreso de pipelines
+    ("Preparando pipelines", "Preparing pipelines"),
+    (
+        "El juego cerró para preparar los pipelines de la primera partida.",
+        "The game closed to prepare the first run's pipelines.",
+    ),
+    (
+        "Esperando el primer avance del compilador…",
+        "Waiting for the compiler's first progress…",
+    ),
+    (
+        "La preparación se interrumpió. Se reanudará en el próximo arranque.",
+        "Preparation was interrupted. It will resume on the next start.",
+    ),
+    ("Listo. Abriendo el juego…", "Ready. Opening the game…"),
+    (
+        "Puedes cerrar esta ventana; la preparación sigue en segundo plano.",
+        "You can close this window; preparation continues in the background.",
+    ),
+    ("tiempo", "time"),
+    ("Quedan ~{}", "About {} left"),
+    (
+        "{} de {} pipelines preparados",
+        "{} of {} pipelines prepared",
+    ),
+    ("mostrar la ventana", "show the window"),
+    (
+        "si el juego cierra para preparar pipelines, se abrirá una ventana con el progreso",
+        "if the game closes to prepare pipelines, a progress window will open",
+    ),
 ];

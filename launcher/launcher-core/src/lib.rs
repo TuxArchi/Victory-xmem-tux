@@ -11,6 +11,7 @@ pub mod dump;
 pub mod fsr;
 pub mod i18n;
 pub mod patches;
+pub mod pipelines;
 pub mod port;
 pub mod prepare;
 pub mod report;

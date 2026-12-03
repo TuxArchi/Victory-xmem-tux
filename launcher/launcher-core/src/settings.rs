@@ -35,6 +35,10 @@ pub struct Settings {
     pub close_on_play: bool,
     #[serde(default = "yes")]
     pub auto_prepare: bool,
+    /// Ventana con la barra de progreso mientras el port prepara pipelines
+    /// después de la primera partida.
+    #[serde(default = "yes")]
+    pub pipeline_progress: bool,
     #[serde(default)]
     pub fsr4: bool,
     /// `quality`, `balanced` o `performance` (ver `crate::fsr`).
@@ -90,6 +94,7 @@ impl Default for Settings {
             screen: String::new(),
             close_on_play: true,
             auto_prepare: true,
+            pipeline_progress: true,
             fsr4: false,
             fsr_preset: default_preset(),
             frame_gen: false,

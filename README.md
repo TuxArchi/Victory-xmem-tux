@@ -46,6 +46,20 @@ chmod +x Victory-Launcher-x86_64.AppImage
 En Ajustes se elige el backend (`Automático`, `AMD` o `NVIDIA`) y si se
 actualiza el port automáticamente.
 
+### Progreso de pipelines
+
+Después de la primera partida, el port puede cerrar el juego para preparar los
+pipelines que ha aprendido. Si la opción **Progreso de pipelines** está activa
+(Ajustes → Comportamiento, por defecto), se abre una ventana aparte con:
+
+- barra de progreso y porcentaje;
+- pipelines hechos / totales;
+- ritmo y tiempo restante estimado.
+
+La ventana la abre un vigilante independiente, así que sigue funcionando aunque
+el lanzador se haya cerrado al jugar. Cerrar la ventana no detiene la
+preparación; solo deja de mostrarla.
+
 ### GPU no probadas
 
 El lanzador acepta cualquier GPU AMD o NVIDIA, no solo las que el port oficial
