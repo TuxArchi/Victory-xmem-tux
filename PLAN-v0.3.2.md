@@ -66,8 +66,9 @@ un archivo que el oficial AMD reescribió en `842767a`.
 
 ### 7. Upstream
 
-- [ ] PR del fix de Series S (AMD y NVIDIA).
-- [ ] PR del bit de ejecución de `doctor.sh` (NVIDIA).
+- [x] PR del fix de Series S (AMD): <https://github.com/lobomfz/VIctory-xmem/pull/291>
+- [x] PR del fix de Series S (NVIDIA): <https://github.com/CrumbleCode/VIctory-xmem-Nvidia/pull/5>
+- [x] PR del bit de ejecución de `doctor.sh` (NVIDIA): <https://github.com/CrumbleCode/VIctory-xmem-Nvidia/pull/6>
 - [ ] Cuando se acepten, borrar los parches y subir versión.
 
 ## Criterio de hecho
