@@ -13,10 +13,7 @@ pub struct Patch {
     pub text: &'static str,
 }
 
-pub const AMD: &[Patch] = &[Patch {
-    name: "series-s.patch",
-    text: include_str!("../../patches/amd/series-s.patch"),
-}];
+pub const AMD: &[Patch] = &[];
 
 pub const NVIDIA: &[Patch] = &[];
 
@@ -57,17 +54,46 @@ fn git_apply(dir: &Path, args: &[&str], text: &str) -> Result<Applied, String> {
     })
 }
 
+/// `true` si el índice tiene conflictos sin resolver.
+fn has_conflicts(dir: &Path) -> bool {
+    let Ok(out) = Command::new("git")
+        .args(["diff", "--name-only", "--diff-filter=U"])
+        .current_dir(dir)
+        .output()
+    else {
+        return true;
+    };
+    !String::from_utf8_lossy(&out.stdout).trim().is_empty()
+}
+
 /// Intenta el merge a tres bandas. `git apply -3` implica `--index`, así que
 /// después se deja el cambio sin preparar, como el resto de parches.
+///
+/// Un merge con conflictos no cuenta como aplicado: `git apply -3` puede
+/// terminar con código 0 y dejar `<<<<<<<` en el archivo. En ese caso se
+/// revierte el árbol y se devuelve el fallo, para que el llamante no compile
+/// un archivo con marcadores de conflicto.
 fn apply_three_way(dir: &Path, text: &str) -> Result<Applied, String> {
     let applied = git_apply(dir, &["-3"], text)?;
-    if applied.ok {
+    if applied.ok && !has_conflicts(dir) {
         let _ = Command::new("git")
             .args(["reset", "-q"])
             .current_dir(dir)
             .status();
+        return Ok(applied);
     }
-    Ok(applied)
+    let _ = Command::new("git")
+        .args(["reset", "--hard", "-q", "HEAD"])
+        .current_dir(dir)
+        .status();
+    Ok(Applied {
+        ok: false,
+        stderr: if applied.stderr.is_empty() {
+            "el merge a tres bandas dejó conflictos sin resolver".to_string()
+        } else {
+            applied.stderr
+        },
+    })
 }
 
 /// Aplica los parches de un backend. Es idempotente: si un parche ya estaba

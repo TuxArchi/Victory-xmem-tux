@@ -76,9 +76,35 @@ fn applies_twice_without_duplicating() {
 }
 
 #[test]
-fn nvidia_has_no_patches_after_the_upstream_merge() {
+fn no_patches_while_the_official_repos_have_them() {
     assert!(patches::for_backend(launcher_core::detect::Backend::Nvidia).is_empty());
-    assert!(!patches::for_backend(launcher_core::detect::Backend::Amd).is_empty());
+    assert!(patches::for_backend(launcher_core::detect::Backend::Amd).is_empty());
+}
+
+#[test]
+fn conflicting_three_way_fails_and_leaves_the_tree_clean() {
+    let dir = repo("conflicto");
+    std::fs::write(dir.join("run.rs"), "a\nb\nc\nd\n").unwrap();
+    commit(&dir, "base");
+
+    // Parche que cambia `b` por `B`.
+    std::fs::write(dir.join("run.rs"), "a\nB\nc\nd\n").unwrap();
+    let text = String::from_utf8(git(&dir, &["diff"]).stdout).unwrap();
+    git(&dir, &["reset", "--hard", "-q", "HEAD"]);
+
+    // El oficial cambia la misma línea de otra forma: conflicto real.
+    std::fs::write(dir.join("run.rs"), "a\nb upstream\nc\nd\n").unwrap();
+    commit(&dir, "cambio incompatible");
+
+    let err = patches::apply(&dir, &[patch(text)]).expect_err("debe fallar");
+    assert!(!err.is_empty());
+    let after = std::fs::read_to_string(dir.join("run.rs")).unwrap();
+    assert!(!after.contains("<<<<<<<"), "{after}");
+    assert!(!after.contains("B\n"), "{after}");
+    let unmerged = git(&dir, &["diff", "--name-only", "--diff-filter=U"]).stdout;
+    assert!(String::from_utf8_lossy(&unmerged).trim().is_empty());
+
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

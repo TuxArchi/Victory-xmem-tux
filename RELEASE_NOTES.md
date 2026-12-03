@@ -1,24 +1,27 @@
-# v0.4.1
+# v0.4.2
 
-Mantiene el soporte de GPU de v0.4.0 y retira los parches que NVIDIA ya aceptó.
+Quita el último parche propio y evita dejar archivos con conflictos.
 
 ## Parches
 
-- Los PRs de NVIDIA están fusionados upstream: Series S
-  ([#5](https://github.com/CrumbleCode/VIctory-xmem-Nvidia/pull/5)) y permiso de
-  ejecución de `tools/doctor.sh`
-  ([#6](https://github.com/CrumbleCode/VIctory-xmem-Nvidia/pull/6)).
-- La línea NVIDIA ya no aplica ningún parche del lanzador.
-- Solo queda el fix de Series S de AMD
-  ([#291](https://github.com/lobomfz/VIctory-xmem/pull/291)), todavía en
-  revisión.
-- La CI de parches vuelve a verde: el parche NVIDIA ya no aplicaba contra el
-  `main` nuevo porque el cambio está en el propio oficial.
+- El fix de Series S de AMD ya está en el `main` oficial (`45591b0`), así que
+  el parche `series-s.patch` sobraba.
+- La línea NVIDIA ya no tenía parches desde v0.4.1.
+- Ahora mismo el lanzador no aplica ningún parche: instala y actualiza el
+  oficial tal cual.
+- El motor de parches ya no acepta un merge a tres bandas con conflictos.
+  Antes podía dejar `<<<<<<<` en `run.rs`; ahora revierte el árbol y devuelve
+  el error, en vez de compilar un archivo a medias.
+
+## Actualización desde v0.4.1
+
+Si viste el error `series-s.patch ya no aplica`, el port ya está en el `main`
+oficial y limpio. Abre v0.4.2 e instala o actualiza: no hay parche que aplicar.
 
 ## GPU
 
-Se mantiene lo de v0.4.0: cualquier AMD o NVIDIA se acepta, con avisos y perfil
-de bajo consumo si está por debajo de lo probado.
+Se mantiene lo de v0.4.0/v0.4.1: cualquier AMD o NVIDIA se acepta, con avisos
+y perfil de bajo consumo si está por debajo de lo probado.
 
 ## Verificación
 

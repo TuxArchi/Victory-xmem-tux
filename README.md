@@ -26,12 +26,9 @@ si conviene rehacer la caché de pipelines o si hay que recompilar.
 
 ## Parches
 
-Solo se mantienen mejoras que todavía no estén upstream:
-
-- fix del perfil Series S en AMD (pendiente de revisión upstream).
-
-Los dos cambios de NVIDIA (Series S y permiso de ejecución de `tools/doctor.sh`)
-ya se aceptaron en el oficial y no se aplican desde el lanzador.
+Ahora mismo no hay parches propios: el fix del perfil Series S de AMD ya está
+en el `main` oficial, igual que los dos cambios de NVIDIA (Series S y permiso
+de ejecución de `tools/doctor.sh`).
 
 Si un parche deja de aplicar porque el oficial cambió, la actualización se
 revierte al commit anterior y se avisa. La idea es enviar estos cambios como
