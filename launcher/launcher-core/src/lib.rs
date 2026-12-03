@@ -19,6 +19,7 @@ pub mod runner;
 pub mod settings;
 pub mod updater;
 pub mod version;
+pub mod zrox;
 
 pub use config::RunConf;
 pub use detect::{Check, Report, Status};

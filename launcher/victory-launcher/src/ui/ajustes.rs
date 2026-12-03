@@ -240,6 +240,99 @@ impl App {
                 });
 
                 ui.add_space(10.0);
+                widgets::section(ui, "Menú Z-ROX", |ui| {
+                    widgets::setting_row(ui, "Activar menú", "inyecta Z-ROX al arrancar el juego", |ui| {
+                        if ui.checkbox(&mut self.zrox_enabled, i18n::tr("activado")).changed() {
+                            changed = true;
+                        }
+                    });
+                    widgets::setting_row(
+                        ui,
+                        "Tecla del menú",
+                        "F4, Ctrl+F4, K… (se aplica al próximo arranque)",
+                        |ui| {
+                            ui.horizontal(|ui| {
+                                let mut key = self.zrox_key.clone();
+                                if ui
+                                    .add(
+                                        egui::TextEdit::singleline(&mut key)
+                                            .desired_width(110.0)
+                                            .hint_text("F4"),
+                                    )
+                                    .changed()
+                                {
+                                    self.zrox_key = key;
+                                    changed = true;
+                                }
+                                if ui.small_button("F4").clicked() {
+                                    self.zrox_key = launcher_core::zrox::DEFAULT_KEY.to_string();
+                                    changed = true;
+                                }
+                            });
+                            if self.zrox_key.trim().is_empty() {
+                                ui.label(
+                                    RichText::new("vacío: se usará F4")
+                                        .size(theme::NOTE)
+                                        .color(theme::MUTED),
+                                );
+                            }
+                            if let Some(warning) =
+                                launcher_core::zrox::key_warning(&self.zrox_key)
+                            {
+                                ui.label(
+                                    RichText::new(format!("▲ {warning}"))
+                                        .size(theme::NOTE)
+                                        .color(theme::WARN),
+                                );
+                            }
+                        },
+                    );
+                    widgets::setting_row(
+                        ui,
+                        "Z-ROX.exe",
+                        "mod externo; el lanzador no lo distribuye",
+                        |ui| {
+                            ui.horizontal(|ui| {
+                                match launcher_core::zrox::exe_path(&self.port_dir) {
+                                    Some(path) => ui.label(
+                                        RichText::new(path.display().to_string())
+                                            .size(theme::NOTE)
+                                            .color(theme::MUTED),
+                                    ),
+                                    None => ui.label(
+                                        RichText::new("no encontrado")
+                                            .size(theme::NOTE)
+                                            .color(theme::WARN),
+                                    ),
+                                };
+                                if ui.button(i18n::tr("Importar…")).clicked() {
+                                    self.import_zrox();
+                                }
+                            });
+                        },
+                    );
+                    if self.zrox_enabled
+                        && launcher_core::zrox::exe_path(&self.port_dir).is_none()
+                    {
+                        ui.label(
+                            RichText::new(
+                                "▲ importa Z-ROX.exe o el zip del mod para que se inyecte",
+                            )
+                            .size(theme::NOTE)
+                            .color(theme::WARN),
+                        );
+                    }
+                    ui.label(
+                        RichText::new(
+                            "Se aplica al próximo arranque. Para quitarlo de una partida abierta, \
+                             usa «Unload Z-ROX» en el menú del mod.",
+                        )
+                        .size(theme::NOTE)
+                        .color(theme::MUTED),
+                    );
+                });
+
+                ui.add_space(10.0);
                 widgets::section(ui, i18n::tr("Imagen"), |ui| {
                     let series_s = self.console == "series-s";
                     widgets::setting_row(
@@ -373,6 +466,7 @@ impl App {
                     });
                 });
 
+
                 ui.add_space(10.0);
                 widgets::section(ui, i18n::tr("Interfaz"), |ui| {
                     widgets::setting_row(ui, "Idioma", "de la interfaz", |ui| {
@@ -450,6 +544,20 @@ impl App {
         }
     }
 
+    fn import_zrox(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Elegir Z-ROX.exe o el zip del mod")
+            .add_filter("Z-ROX (.exe, .zip)", &["exe", "zip"])
+            .pick_file()
+        else {
+            return;
+        };
+        match launcher_core::zrox::install(&path, &self.port_dir) {
+            Ok(dest) => self.say(format!("Z-ROX importado en {}", dest.display()), false),
+            Err(err) => self.say(err, true),
+        }
+    }
+
     fn reset_defaults(&mut self) {
         let (rdna, vram, kind) = self
             .selected
@@ -463,6 +571,8 @@ impl App {
         self.close_on_play = true;
         self.auto_prepare = true;
         self.pipeline_progress = true;
+        self.zrox_enabled = false;
+        self.zrox_key = launcher_core::zrox::DEFAULT_KEY.to_string();
         self.fsr4 = false;
         self.frame_gen = false;
         self.settings.zoom = 1.0;

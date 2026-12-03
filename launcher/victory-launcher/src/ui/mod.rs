@@ -118,6 +118,8 @@ pub struct App {
     lang: i18n::Lang,
     backend: String,
     auto_update: bool,
+    zrox_enabled: bool,
+    zrox_key: String,
     selected: Option<(detect::Backend, detect::Gpu)>,
     selection_error: Option<String>,
     port_outdated: bool,
@@ -231,6 +233,8 @@ impl App {
             lang,
             backend,
             auto_update: settings.auto_update,
+            zrox_enabled: settings.zrox_enabled,
+            zrox_key: settings.zrox_key.clone(),
             selected,
             selection_error,
             port_outdated: false,
@@ -328,6 +332,8 @@ impl App {
         self.settings.frame_gen = self.frame_gen;
         self.settings.backend = self.backend.clone();
         self.settings.auto_update = self.auto_update;
+        self.settings.zrox_enabled = self.zrox_enabled;
+        self.settings.zrox_key = self.zrox_key.clone();
         let _ = self.settings.save();
 
         if let Some(game) = self.game.clone() {
@@ -640,6 +646,7 @@ impl App {
                         false,
                     );
                 }
+                self.start_zrox();
                 if self.close_on_play {
                     self.close_at = Some(Instant::now() + Duration::from_millis(1500));
                 }
@@ -690,6 +697,41 @@ impl App {
             });
         }
         let _ = command.spawn();
+    }
+
+    /// Configura y lanza Z-ROX con el Wine del port, si está activado.
+    fn start_zrox(&mut self) {
+        if !self.zrox_enabled {
+            return;
+        }
+        let Some(exe) = launcher_core::zrox::exe_path(&self.port_dir) else {
+            self.say(
+                "Z-ROX está activado pero no encuentro Z-ROX.exe; impórtalo en Ajustes",
+                true,
+            );
+            return;
+        };
+        let key = self.zrox_key.trim();
+        let key = if key.is_empty() {
+            launcher_core::zrox::DEFAULT_KEY.to_string()
+        } else {
+            key.to_string()
+        };
+        if let Err(err) = launcher_core::zrox::write_config(&self.port_dir, true, &key) {
+            self.say(format!("Z-ROX: {err}"), true);
+            return;
+        }
+        let game = self.game.clone().unwrap_or_else(|| self.port_dir.clone());
+        match launcher_core::zrox::spawn(&self.port_dir, &game, &exe) {
+            Ok(log) => self.say(
+                format!(
+                    "Z-ROX se inyectará al abrir el juego · menú: {key} · log: {}",
+                    log.display()
+                ),
+                false,
+            ),
+            Err(err) => self.say(format!("Z-ROX: {err}"), true),
+        }
     }
 
     fn install(&mut self) {

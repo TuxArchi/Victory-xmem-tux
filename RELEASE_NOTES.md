@@ -1,42 +1,39 @@
-# v0.5.0
+# v0.6.0
 
-Ventana con barra de progreso mientras el port prepara los pipelines después de
-la primera partida.
+Integración del menú mod Z-ROX en el lanzador, para usarlo en Linux con el Wine
+del port.
 
-## Qué hace
+## Menú Z-ROX
 
-- Cuando el juego cierra para preparar pipelines (PR #333 del port), se abre una
-  ventana aparte con:
-  - barra de progreso y porcentaje;
-  - pipelines hechos / totales;
-  - ritmo actual (pipelines/s);
-  - tiempo transcurrido y tiempo restante estimado.
-- La ventana la abre un vigilante en segundo plano, no el lanzador principal.
-  Por eso funciona aunque **Cerrar al jugar** esté activado y el lanzador ya se
-  haya cerrado.
-- Si la preparación termina (`85505 made in 372 s`), muestra **Listo. Abriendo
-  el juego…** y se cierra a los 6 s.
-- Si el juego se cierra a mitad, avisa de que se reanudará en el próximo
-  arranque.
-- No hay botón de cancelar: cerrar la ventana no detiene la preparación.
+Nueva sección en **Ajustes → Menú Z-ROX**:
 
-## Ajustes
+- **Activar menú**: inyecta Z-ROX al arrancar el juego.
+- **Tecla del menú**: por defecto `F4`; admite `F2`, `Ctrl+F4`, `K`… y se
+  escribe en `zrox.toml` junto a `victory.exe`.
+- **Z-ROX.exe**: importa el `.exe` o el zip del mod. El lanzador no distribuye
+  el mod; usa tu copia.
 
-Nueva opción **Progreso de pipelines** en Ajustes → Comportamiento, activada por
-defecto. Si se desactiva, el lanzador se comporta como antes.
+## Cómo funciona en Linux
 
-Solo aparece cuando hay una primera preparación pendiente (menos de 20.000
-pipelines conocidos). En partidas normales no se lanza ningún proceso extra.
+- Z-ROX es un `.exe` de Windows. El lanzador lo ejecuta con el mismo Wine,
+  `WINEPREFIX` y `env.sh` que el port, después de lanzar el juego (Z-ROX espera
+  a que el juego abra).
+- El mod lee su configuración de `zrox.toml` **junto a `victory.exe`**, no en la
+  carpeta del dump. El lanzador la escribe conservando el resto de claves.
+- El inyector escribe su salida en `local/run/zrox-inject.log`; el mod escribe
+  `zrox.log` junto a `victory.exe`.
+- Funciona con el juego ya abierto (el inyector espera) y también si se lanza
+  antes.
+- El lanzador puede cerrarse al jugar: el inyector va en su propia sesión.
 
-## Detalles técnicos
+## Límites
 
-- El progreso se lee de `local/run/last.log` de forma incremental, siguiendo el
-  symlink cuando `run.sh` reinicia el juego.
-- Se contemplan tanto el avance `N of M, S s` como la línea final
-  `N made in S s`, porque el `warm` puede terminar con menos pipelines de los
-  previstos.
-- El vigilante y la ventana van en su propia sesión (`setsid`), así que
-  sobreviven al cierre del lanzador y no heredan el montaje del AppImage.
+- Los cambios de tecla y de activación se aplican al **próximo arranque**. Para
+  quitar Z-ROX de una partida abierta, usa **Unload Z-ROX** en su menú.
+- `F5`–`F12` ya son atajos del trainer; el lanzador avisa si eliges uno para el
+  menú.
+- Probado con el mod Z-ROX del zip `Z-ROX_Mod_Menu.zip` sobre el port AMD y su
+  Wine/Proton. El mod no se incluye en el AppImage.
 
 ## Verificación
 

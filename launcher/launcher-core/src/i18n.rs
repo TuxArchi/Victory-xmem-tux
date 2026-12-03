@@ -293,6 +293,7 @@ const EN: &[(&str, &str)] = &[
     ("Resolución de render", "Render resolution"),
     ("Ray tracing", "Ray tracing"),
     ("activado", "enabled"),
+    ("Importar…", "Import…"),
     ("Escala de la interfaz", "UI scale"),
     ("automática", "automatic"),
     ("Cinemáticas", "Cutscenes"),

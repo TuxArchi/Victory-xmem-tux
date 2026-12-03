@@ -60,6 +60,19 @@ La ventana la abre un vigilante independiente, así que sigue funcionando aunque
 el lanzador se haya cerrado al jugar. Cerrar la ventana no detiene la
 preparación; solo deja de mostrarla.
 
+### Menú Z-ROX
+
+El lanzador puede inyectar el menú mod externo **Z-ROX** en el juego:
+
+- **Ajustes → Menú Z-ROX → Activar menú**.
+- **Tecla del menú**: `F4` por defecto (acepta `F2`, `Ctrl+F4`, `K`…).
+- **Z-ROX.exe**: importa el `.exe` o el zip del mod. El lanzador no incluye ni
+  redistribuye Z-ROX; usa tu propia copia.
+
+El mod se ejecuta con el mismo Wine/Proton y el mismo prefijo que el port. La
+configuración se escribe en `zrox.toml` junto a `victory.exe` y se aplica al
+próximo arranque. Si el juego ya está abierto, Z-ROX espera a que aparezca.
+
 ### GPU no probadas
 
 El lanzador acepta cualquier GPU AMD o NVIDIA, no solo las que el port oficial

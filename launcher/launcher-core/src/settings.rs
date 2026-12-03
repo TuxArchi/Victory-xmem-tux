@@ -51,6 +51,12 @@ pub struct Settings {
     pub backend: String,
     #[serde(default = "yes")]
     pub auto_update: bool,
+    /// Menú mod Z-ROX: se inyecta al arrancar el juego.
+    #[serde(default)]
+    pub zrox_enabled: bool,
+    /// Tecla que abre el menú de Z-ROX (formato del mod: `F4`, `Ctrl+F4`…).
+    #[serde(default = "default_zrox_key")]
+    pub zrox_key: String,
     #[serde(default = "one")]
     pub zoom: f32,
     #[serde(default)]
@@ -78,6 +84,9 @@ fn default_preset() -> String {
 fn default_backend() -> String {
     "auto".into()
 }
+fn default_zrox_key() -> String {
+    crate::zrox::DEFAULT_KEY.into()
+}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -100,6 +109,8 @@ impl Default for Settings {
             frame_gen: false,
             backend: default_backend(),
             auto_update: true,
+            zrox_enabled: false,
+            zrox_key: default_zrox_key(),
             zoom: 1.0,
             win_w: 0.0,
             win_h: 0.0,
