@@ -61,8 +61,8 @@ un archivo que el oficial AMD reescribió en `842767a`.
 ### 6. Publicación
 
 - [x] Recompilar el AppImage.
-- [ ] `RELEASE_NOTES.md` de v0.3.2.
-- [ ] Release v0.3.2 con `SHA256SUMS`.
+- [x] `RELEASE_NOTES.md` de v0.3.2.
+- [x] Release v0.3.2 con `SHA256SUMS`.
 
 ### 7. Upstream
 
