@@ -118,6 +118,7 @@ pub struct App {
     lang: i18n::Lang,
     backend: String,
     auto_update: bool,
+    menu_key: String,
     zrox_enabled: bool,
     zrox_key: String,
     selected: Option<(detect::Backend, detect::Gpu)>,
@@ -233,6 +234,7 @@ impl App {
             lang,
             backend,
             auto_update: settings.auto_update,
+            menu_key: settings.menu_key.clone(),
             zrox_enabled: settings.zrox_enabled,
             zrox_key: settings.zrox_key.clone(),
             selected,
@@ -332,6 +334,7 @@ impl App {
         self.settings.frame_gen = self.frame_gen;
         self.settings.backend = self.backend.clone();
         self.settings.auto_update = self.auto_update;
+        self.settings.menu_key = self.menu_key.clone();
         self.settings.zrox_enabled = self.zrox_enabled;
         self.settings.zrox_key = self.zrox_key.clone();
         let _ = self.settings.save();
@@ -349,6 +352,7 @@ impl App {
                 let _ = config::set_backend(&self.port_dir, kind.id());
                 let _ = config::apply_memory_profile(&self.port_dir, *kind, gpu);
             }
+            let _ = config::set_menu_key(&self.port_dir, &self.menu_key);
             let path = self.port_dir.join("run.conf");
             let mut conf = config::RunConf::load(&path);
             fsr::write_conf(
@@ -538,6 +542,7 @@ impl App {
                 let _ = config::set_backend(&self.port_dir, kind.id());
                 let _ = config::apply_memory_profile(&self.port_dir, *kind, gpu);
             }
+            let _ = config::set_menu_key(&self.port_dir, &self.menu_key);
         }
         let job = Job::spawn(
             &self.port_dir,
@@ -631,6 +636,7 @@ impl App {
             let _ = config::set_backend(&self.port_dir, kind.id());
             let _ = config::apply_memory_profile(&self.port_dir, *kind, gpu);
         }
+        let _ = config::set_menu_key(&self.port_dir, &self.menu_key);
         match spawn_detached(&self.port_dir, "./run.sh", &["play".to_string()]) {
             Ok(run) => {
                 self.say(

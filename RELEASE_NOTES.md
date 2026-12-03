@@ -1,41 +1,38 @@
-# v0.6.0
+# v0.7.0
 
-Integración del menú mod Z-ROX en el lanzador, para usarlo en Linux con el Wine
-del port.
+Tecla configurable para el menú de ajustes del juego y guardado automático al
+cerrarlo.
 
-## Menú Z-ROX
+## Menú del juego
 
-Nueva sección en **Ajustes → Menú Z-ROX**:
+Nueva opción en **Ajustes → Menú del juego** (solo port AMD):
 
-- **Activar menú**: inyecta Z-ROX al arrancar el juego.
-- **Tecla del menú**: por defecto `F4`; admite `F2`, `Ctrl+F4`, `K`… y se
-  escribe en `zrox.toml` junto a `victory.exe`.
-- **Z-ROX.exe**: importa el `.exe` o el zip del mod. El lanzador no distribuye
-  el mod; usa tu copia.
+- **Tecla del menú**: `F1` por defecto; `F2`, `F4`… `F12`. `F3` y `F10` quedan
+  reservadas para el panel y para guardar+reiniciar.
+- Se escribe `VICTORY_MENU_KEY` en `run.conf` y se aplica al próximo arranque.
+- Al cerrar el menú con esa tecla o `Esc`, los cambios se guardan solos. Ya no
+  hace falta pulsar `F10` para guardar; `F10` sigue guardando y reiniciando para
+  aplicarlos.
+- El panel y el pie del menú muestran la tecla configurada.
 
-## Cómo funciona en Linux
+## Parche del port
 
-- Z-ROX es un `.exe` de Windows. El lanzador lo ejecuta con el mismo Wine,
-  `WINEPREFIX` y `env.sh` que el port, después de lanzar el juego (Z-ROX espera
-  a que el juego abra).
-- El mod lee su configuración de `zrox.toml` **junto a `victory.exe`**, no en la
-  carpeta del dump. El lanzador la escribe conservando el resto de claves.
-- El inyector escribe su salida en `local/run/zrox-inject.log`; el mod escribe
-  `zrox.log` junto a `victory.exe`.
-- Funciona con el juego ya abierto (el inyector espera) y también si se lanza
-  antes.
-- El lanzador puede cerrarse al jugar: el inyector va en su propia sesión.
+El menú del port tenía `F1` fijado en el código. Se añade un parche pequeño a
+`crates/victory-gpu/src/host/panel.rs`:
 
-## Límites
+- Lee `VICTORY_MENU_KEY` (`F1`…`F12`, `F1` si falta o no es válida).
+- Guarda explícitamente al cerrar el menú.
+- Las ayudas del panel y del menú usan la tecla configurada.
 
-- Los cambios de tecla y de activación se aplican al **próximo arranque**. Para
-  quitar Z-ROX de una partida abierta, usa **Unload Z-ROX** en su menú.
-- `F5`–`F12` ya son atajos del trainer; el lanzador avisa si eliges uno para el
-  menú.
-- Probado con el mod Z-ROX del zip `Z-ROX_Mod_Menu.zip` sobre el port AMD y su
-  Wine/Proton. El mod no se incluye en el AppImage.
+El parche se aplica al instalar o actualizar el port y requiere recompilar
+`victory.exe`. La opción aparece solo con el backend AMD porque el port NVIDIA
+todavía no incluye ese menú.
 
 ## Verificación
+
+- `cargo test` del launcher.
+- `cargo check` y build del port AMD con el parche.
+- Comprobación de que el parche aplica contra el `main` actual de AMD.
 
 ```sh
 sha256sum -c SHA256SUMS

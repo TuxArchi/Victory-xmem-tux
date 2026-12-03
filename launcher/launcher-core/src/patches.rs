@@ -13,7 +13,10 @@ pub struct Patch {
     pub text: &'static str,
 }
 
-pub const AMD: &[Patch] = &[];
+pub const AMD: &[Patch] = &[Patch {
+    name: "menu-key-and-save.patch",
+    text: include_str!("../../patches/amd/menu-key-and-save.patch"),
+}];
 
 pub const NVIDIA: &[Patch] = &[];
 

@@ -333,6 +333,73 @@ impl App {
                 });
 
                 ui.add_space(10.0);
+                widgets::section(ui, "Menú del juego", |ui| {
+                    let amd = self
+                        .selected
+                        .as_ref()
+                        .is_some_and(|(kind, _)| *kind == detect::Backend::Amd);
+                    if amd {
+                        widgets::setting_row(
+                            ui,
+                            "Tecla del menú",
+                            "F1 por defecto; se aplica al próximo arranque",
+                            |ui| {
+                                egui::ComboBox::from_id_salt("menu_key")
+                                    .selected_text(&self.menu_key)
+                                    .show_ui(ui, |ui| {
+                                        for key in [
+                                            "F1", "F2", "F4", "F5", "F6", "F7", "F8", "F9",
+                                            "F11", "F12",
+                                        ] {
+                                            if ui
+                                                .selectable_value(
+                                                    &mut self.menu_key,
+                                                    key.to_string(),
+                                                    key,
+                                                )
+                                                .clicked()
+                                            {
+                                                changed = true;
+                                            }
+                                        }
+                                    });
+                            },
+                        );
+                        ui.label(
+                            RichText::new(
+                                "Al cerrar el menú con esa tecla o Esc se guardan los cambios. \
+                                 Se aplican al reiniciar; F10 guarda y reinicia. F3 y F10 quedan \
+                                 reservadas para el panel.",
+                            )
+                            .size(theme::NOTE)
+                            .color(theme::MUTED),
+                        );
+                        if self.zrox_enabled
+                            && matches!(
+                                self.menu_key.as_str(),
+                                "F4" | "F5" | "F6" | "F7" | "F8" | "F9" | "F11" | "F12"
+                            )
+                        {
+                            ui.label(
+                                RichText::new(
+                                    "▲ esa tecla también la usa Z-ROX; elige otra o cambia la de Z-ROX",
+                                )
+                                .size(theme::NOTE)
+                                .color(theme::WARN),
+                            );
+                        }
+                    } else {
+                        ui.label(
+                            RichText::new(
+                                "El menú F1 pertenece al port AMD; el port NVIDIA todavía no lo incluye.",
+                            )
+                            .size(theme::NOTE)
+                            .color(theme::MUTED),
+                        );
+                    }
+                });
+
+                ui.add_space(10.0);
                 widgets::section(ui, i18n::tr("Imagen"), |ui| {
                     let series_s = self.console == "series-s";
                     widgets::setting_row(
@@ -571,6 +638,7 @@ impl App {
         self.close_on_play = true;
         self.auto_prepare = true;
         self.pipeline_progress = true;
+        self.menu_key = "F1".to_string();
         self.zrox_enabled = false;
         self.zrox_key = launcher_core::zrox::DEFAULT_KEY.to_string();
         self.fsr4 = false;

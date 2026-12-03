@@ -76,9 +76,11 @@ fn applies_twice_without_duplicating() {
 }
 
 #[test]
-fn no_patches_while_the_official_repos_have_them() {
+fn only_the_amd_menu_patch_is_kept() {
     assert!(patches::for_backend(launcher_core::detect::Backend::Nvidia).is_empty());
-    assert!(patches::for_backend(launcher_core::detect::Backend::Amd).is_empty());
+    let amd = patches::for_backend(launcher_core::detect::Backend::Amd);
+    assert_eq!(amd.len(), 1);
+    assert_eq!(amd[0].name, "menu-key-and-save.patch");
 }
 
 #[test]

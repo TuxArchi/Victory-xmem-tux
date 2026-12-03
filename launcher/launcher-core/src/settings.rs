@@ -51,6 +51,9 @@ pub struct Settings {
     pub backend: String,
     #[serde(default = "yes")]
     pub auto_update: bool,
+    /// Tecla que abre el menú de ajustes del juego (`VICTORY_MENU_KEY`).
+    #[serde(default = "default_menu_key")]
+    pub menu_key: String,
     /// Menú mod Z-ROX: se inyecta al arrancar el juego.
     #[serde(default)]
     pub zrox_enabled: bool,
@@ -87,6 +90,9 @@ fn default_backend() -> String {
 fn default_zrox_key() -> String {
     crate::zrox::DEFAULT_KEY.into()
 }
+fn default_menu_key() -> String {
+    "F1".into()
+}
 
 impl Default for Settings {
     fn default() -> Self {
@@ -109,6 +115,7 @@ impl Default for Settings {
             frame_gen: false,
             backend: default_backend(),
             auto_update: true,
+            menu_key: default_menu_key(),
             zrox_enabled: false,
             zrox_key: default_zrox_key(),
             zoom: 1.0,

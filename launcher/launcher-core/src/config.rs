@@ -18,6 +18,7 @@ pub const MANAGED: &[&str] = &[
     "VICTORY_OUTPUT",
     "VICTORY_BVH_BUILDER",
     "VICTORY_GPU",
+    "VICTORY_MENU_KEY",
 ];
 
 impl RunConf {
@@ -194,6 +195,14 @@ pub fn set_backend(port_dir: &Path, backend: &str) -> std::io::Result<()> {
     let path = port_dir.join("run.conf");
     let mut conf = RunConf::load(&path);
     conf.set("VICTORY_GPU", backend);
+    conf.save(&path)
+}
+
+/// Fija la tecla que abre el menú de ajustes del juego (`VICTORY_MENU_KEY`).
+pub fn set_menu_key(port_dir: &Path, key: &str) -> std::io::Result<()> {
+    let path = port_dir.join("run.conf");
+    let mut conf = RunConf::load(&path);
+    conf.set("VICTORY_MENU_KEY", key.trim());
     conf.save(&path)
 }
 
@@ -448,6 +457,25 @@ mod tests {
         let conf = RunConf::load(&path);
         assert_eq!(conf.get("VICTORY_TEXTURE_POOL_MB"), None);
         assert_eq!(conf.get("VICTORY_VRAM_BUDGET_MB"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn menu_key_is_written_and_preserved() {
+        let dir = std::env::temp_dir().join(format!("victory-menu-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        set_menu_key(&dir, "F2").unwrap();
+        let path = write(
+            &dir,
+            Path::new("/tmp/juego"),
+            "series-x",
+            "1920x1080",
+            false,
+        )
+        .unwrap();
+        let conf = RunConf::load(&path);
+        assert_eq!(conf.get("VICTORY_MENU_KEY").as_deref(), Some("F2"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

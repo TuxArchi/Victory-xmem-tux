@@ -26,9 +26,13 @@ si conviene rehacer la caché de pipelines o si hay que recompilar.
 
 ## Parches
 
-Ahora mismo no hay parches propios: el fix del perfil Series S de AMD ya está
-en el `main` oficial, igual que los dos cambios de NVIDIA (Series S y permiso
-de ejecución de `tools/doctor.sh`).
+Solo se mantiene lo que todavía no está upstream:
+
+- **AMD**: `menu-key-and-save.patch` — tecla configurable para el menú del
+  juego (`VICTORY_MENU_KEY`) y guardado al cerrarlo.
+
+Los cambios anteriores de Series S (AMD y NVIDIA) ya están en los `main`
+oficiales.
 
 Si un parche deja de aplicar porque el oficial cambió, la actualización se
 revierte al commit anterior y se avisa. La idea es enviar estos cambios como
@@ -59,6 +63,19 @@ pipelines que ha aprendido. Si la opción **Progreso de pipelines** está activa
 La ventana la abre un vigilante independiente, así que sigue funcionando aunque
 el lanzador se haya cerrado al jugar. Cerrar la ventana no detiene la
 preparación; solo deja de mostrarla.
+
+### Menú del juego
+
+En **Ajustes → Menú del juego** (port AMD) se elige la tecla que abre el menú de
+ajustes dentro del juego: `F1` por defecto, o `F2`, `F4`… `F12`. `F3` y `F10`
+quedan reservadas.
+
+La tecla se guarda en `VICTORY_MENU_KEY` y se aplica al próximo arranque. Al
+cerrar el menú con esa tecla o `Esc`, los cambios se guardan solos; ya no hace
+falta `F10` para guardar. `F10` sigue guardando y reiniciando para aplicarlos.
+
+Requiere el parche del port y recompilar `victory.exe`; el lanzador lo aplica al
+instalar o actualizar. El port NVIDIA todavía no tiene este menú.
 
 ### Menú Z-ROX
 
