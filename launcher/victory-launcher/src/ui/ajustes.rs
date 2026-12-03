@@ -23,6 +23,31 @@ impl App {
 
         let mut changed = false;
 
+        if self.capturing_menu_key {
+            let pressed = ui.input(|input| {
+                input.events.iter().find_map(|event| match event {
+                    egui::Event::Key {
+                        key, pressed: true, ..
+                    } => Some(*key),
+                    _ => None,
+                })
+            });
+            if let Some(key) = pressed {
+                self.capturing_menu_key = false;
+                if key == egui::Key::Escape {
+                    // Cancelar sin cambiar la tecla.
+                } else if let Some(name) = menu_key_from_egui(key) {
+                    self.menu_key = name;
+                    changed = true;
+                } else {
+                    self.say(
+                        "esa tecla la usa el propio menú o no es válida; elige otra",
+                        true,
+                    );
+                }
+            }
+        }
+
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -342,41 +367,66 @@ impl App {
                         widgets::setting_row(
                             ui,
                             "Tecla del menú",
-                            "F1 por defecto; se aplica al próximo arranque",
+                            "cualquier tecla; F1 por defecto",
                             |ui| {
-                                egui::ComboBox::from_id_salt("menu_key")
-                                    .selected_text(&self.menu_key)
-                                    .show_ui(ui, |ui| {
-                                        for key in [
-                                            "F1", "F2", "F4", "F5", "F6", "F7", "F8", "F9",
-                                            "F11", "F12",
-                                        ] {
-                                            if ui
-                                                .selectable_value(
-                                                    &mut self.menu_key,
-                                                    key.to_string(),
-                                                    key,
-                                                )
-                                                .clicked()
-                                            {
-                                                changed = true;
-                                            }
+                                ui.horizontal(|ui| {
+                                    let mut key = self.menu_key.clone();
+                                    let text = ui.add(
+                                        egui::TextEdit::singleline(&mut key)
+                                            .desired_width(90.0)
+                                            .hint_text("F1"),
+                                    );
+                                    if text.changed() {
+                                        self.menu_key = key;
+                                        changed = true;
+                                    }
+                                    let label = if self.capturing_menu_key {
+                                        "Pulsa una tecla…"
+                                    } else {
+                                        "Grabar"
+                                    };
+                                    if ui.button(label).clicked() {
+                                        if self.capturing_menu_key {
+                                            self.capturing_menu_key = false;
+                                        } else {
+                                            text.surrender_focus();
+                                            self.capturing_menu_key = true;
                                         }
-                                    });
+                                    }
+                                    if ui.small_button("F1").clicked() {
+                                        self.menu_key = "F1".to_string();
+                                        self.capturing_menu_key = false;
+                                        changed = true;
+                                    }
+                                });
+                                if self.capturing_menu_key {
+                                    ui.label(
+                                        RichText::new("Pulsa la tecla; Esc cancela.")
+                                            .size(theme::NOTE)
+                                            .color(theme::WARN),
+                                    );
+                                }
+                                if let Some(warning) = menu_key_warning(&self.menu_key) {
+                                    ui.label(
+                                        RichText::new(format!("▲ {warning}"))
+                                            .size(theme::NOTE)
+                                            .color(theme::WARN),
+                                    );
+                                }
                             },
                         );
                         ui.label(
                             RichText::new(
                                 "Al cerrar el menú con esa tecla o Esc se guardan los cambios. \
-                                 Se aplican al reiniciar; F10 guarda y reinicia. F3 y F10 quedan \
-                                 reservadas para el panel.",
+                                 Se aplican al reiniciar; F10 guarda y reinicia. Las flechas, \
+                                 Enter, Esc, Supr, F3 y F10 quedan reservadas.",
                             )
                             .size(theme::NOTE)
                             .color(theme::MUTED),
                         );
                         if self.zrox_enabled
                             && matches!(
-                                self.menu_key.as_str(),
+                                normalize_menu_key(&self.menu_key).as_str(),
                                 "F4" | "F5" | "F6" | "F7" | "F8" | "F9" | "F11" | "F12"
                             )
                         {
@@ -639,6 +689,7 @@ impl App {
         self.auto_prepare = true;
         self.pipeline_progress = true;
         self.menu_key = "F1".to_string();
+        self.capturing_menu_key = false;
         self.zrox_enabled = false;
         self.zrox_key = launcher_core::zrox::DEFAULT_KEY.to_string();
         self.fsr4 = false;
@@ -658,5 +709,124 @@ fn output_label(value: &str) -> &'static str {
         "3840x2160" => "3840×2160",
         "native" => "nativa",
         _ => "elegir…",
+    }
+}
+
+fn normalize_menu_key(raw: &str) -> String {
+    raw.trim().to_ascii_uppercase().replace(' ', "")
+}
+
+fn menu_key_reserved(name: &str) -> bool {
+    matches!(
+        name,
+        "ESCAPE"
+            | "ESC"
+            | "UP"
+            | "DOWN"
+            | "LEFT"
+            | "RIGHT"
+            | "DELETE"
+            | "DEL"
+            | "ENTER"
+            | "RETURN"
+            | "F3"
+            | "F10"
+    )
+}
+
+fn menu_key_supported(name: &str) -> bool {
+    if menu_key_reserved(name) {
+        return false;
+    }
+    if name.len() == 1 {
+        let byte = name.as_bytes()[0];
+        return byte.is_ascii_uppercase() || byte.is_ascii_digit();
+    }
+    if let Some(number) = name.strip_prefix('F').and_then(|s| s.parse::<u16>().ok()) {
+        return (1..=24).contains(&number) && number != 3 && number != 10;
+    }
+    matches!(
+        name,
+        "SPACE"
+            | "TAB"
+            | "BACKSPACE"
+            | "INSERT"
+            | "HOME"
+            | "END"
+            | "PAGEUP"
+            | "PAGEDOWN"
+            | "MINUS"
+            | "EQUALS"
+            | "PLUS"
+            | "COMMA"
+            | "PERIOD"
+            | "SLASH"
+            | "QUESTIONMARK"
+            | "SEMICOLON"
+            | "COLON"
+            | "QUOTE"
+            | "OPENBRACKET"
+            | "CLOSEBRACKET"
+            | "OPENCURLYBRACKET"
+            | "CLOSECURLYBRACKET"
+            | "BACKSLASH"
+            | "PIPE"
+            | "BACKTICK"
+    )
+}
+
+fn menu_key_warning(raw: &str) -> Option<String> {
+    let name = normalize_menu_key(raw);
+    if name.is_empty() {
+        return Some("vacío: se usará F1".to_string());
+    }
+    if menu_key_reserved(&name) {
+        return Some(
+            "esa tecla la usa el propio menú (flechas, Enter, Esc, Supr, F3 o F10); elige otra"
+                .to_string(),
+        );
+    }
+    if !menu_key_supported(&name) {
+        return Some("tecla no reconocida; se usará F1".to_string());
+    }
+    None
+}
+
+fn menu_key_from_egui(key: egui::Key) -> Option<String> {
+    let name = normalize_menu_key(key.name());
+    menu_key_supported(&name).then(|| key.name().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_keys_accept_letters_digits_and_more() {
+        for key in ["K", "5", "F1", "F12", "F24", "Space", "PageUp", "Minus"] {
+            assert!(menu_key_supported(&normalize_menu_key(key)), "{key}");
+        }
+        for key in [
+            "F3", "F10", "Up", "Enter", "Escape", "Delete", "F25", "Nope",
+        ] {
+            assert!(!menu_key_supported(&normalize_menu_key(key)), "{key}");
+        }
+    }
+
+    #[test]
+    fn menu_key_warnings_explain_reserved_and_unknown() {
+        assert!(menu_key_warning("K").is_none());
+        assert!(menu_key_warning("F3").is_some());
+        assert!(menu_key_warning("F25").is_some());
+        assert!(menu_key_warning("").is_some());
+    }
+
+    #[test]
+    fn egui_keys_map_to_names_the_port_understands() {
+        assert_eq!(menu_key_from_egui(egui::Key::K).as_deref(), Some("K"));
+        assert_eq!(menu_key_from_egui(egui::Key::Num7).as_deref(), Some("7"));
+        assert_eq!(menu_key_from_egui(egui::Key::F12).as_deref(), Some("F12"));
+        assert_eq!(menu_key_from_egui(egui::Key::F3), None);
+        assert_eq!(menu_key_from_egui(egui::Key::Escape), None);
     }
 }

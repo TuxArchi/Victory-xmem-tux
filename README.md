@@ -67,8 +67,12 @@ preparación; solo deja de mostrarla.
 ### Menú del juego
 
 En **Ajustes → Menú del juego** (port AMD) se elige la tecla que abre el menú de
-ajustes dentro del juego: `F1` por defecto, o `F2`, `F4`… `F12`. `F3` y `F10`
-quedan reservadas.
+ajustes dentro del juego: cualquier letra, número, `F1`–`F24`, `Espacio`, `Tab`,
+`Inicio`, `Fin`, `RePág`, `AvPág` o signos. Hay un botón **Grabar** para capturar
+la tecla pulsándola.
+
+Las teclas del propio menú (flechas, `Enter`, `Esc`, `Supr`, `F3` y `F10`) no se
+pueden usar.
 
 La tecla se guarda en `VICTORY_MENU_KEY` y se aplica al próximo arranque. Al
 cerrar el menú con esa tecla o `Esc`, los cambios se guardan solos; ya no hace

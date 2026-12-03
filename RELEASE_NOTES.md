@@ -1,38 +1,39 @@
-# v0.7.0
+# v0.7.1
 
-Tecla configurable para el menú de ajustes del juego y guardado automático al
-cerrarlo.
+La tecla del menú del juego puede ser cualquier tecla, no solo F1–F12.
 
 ## Menú del juego
 
-Nueva opción en **Ajustes → Menú del juego** (solo port AMD):
+En **Ajustes → Menú del juego** (port AMD):
 
-- **Tecla del menú**: `F1` por defecto; `F2`, `F4`… `F12`. `F3` y `F10` quedan
-  reservadas para el panel y para guardar+reiniciar.
-- Se escribe `VICTORY_MENU_KEY` en `run.conf` y se aplica al próximo arranque.
-- Al cerrar el menú con esa tecla o `Esc`, los cambios se guardan solos. Ya no
-  hace falta pulsar `F10` para guardar; `F10` sigue guardando y reiniciando para
-  aplicarlos.
-- El panel y el pie del menú muestran la tecla configurada.
+- Campo de texto para escribir la tecla y botón **Grabar**: pulsa la tecla que
+  quieras y queda capturada.
+- Acepta letras (`A`–`Z`), números (`0`–`9`), `F1`–`F24`, `Espacio`, `Tab`,
+  `Retroceso`, `Inicio`, `Fin`, `RePág`, `AvPág` y signos como `-`, `=`, `,`,
+  `.`, `/`, `;`, `'`, `[`, `]`, `\` o `` ` ``.
+- Las teclas que usa el propio menú siguen reservadas: flechas, `Enter`, `Esc`,
+  `Supr`, `F3` (panel) y `F10` (guardar y reiniciar).
+- Se guarda en `VICTORY_MENU_KEY` y se aplica al próximo arranque.
+- Al cerrar el menú con esa tecla o `Esc`, los cambios se guardan solos. `F10`
+  sigue guardando y reiniciando para aplicarlos.
 
 ## Parche del port
 
-El menú del port tenía `F1` fijado en el código. Se añade un parche pequeño a
-`crates/victory-gpu/src/host/panel.rs`:
+Se amplía `menu-key-and-save.patch`:
 
-- Lee `VICTORY_MENU_KEY` (`F1`…`F12`, `F1` si falta o no es válida).
-- Guarda explícitamente al cerrar el menú.
-- Las ayudas del panel y del menú usan la tecla configurada.
+- Parser de cualquier tecla soportada, no solo `F1`–`F12`.
+- `F1` si el valor falta, no es válido o pisa una tecla del menú.
+- Guardado explícito al cerrar.
+- El panel y el pie del menú muestran la tecla configurada.
 
 El parche se aplica al instalar o actualizar el port y requiere recompilar
-`victory.exe`. La opción aparece solo con el backend AMD porque el port NVIDIA
-todavía no incluye ese menú.
+`victory.exe`. En esta instalación ya se aplicó y se reconstruyó.
 
 ## Verificación
 
-- `cargo test` del launcher.
+- `cargo test` del launcher (incluye captura y validación de teclas).
 - `cargo check` y build del port AMD con el parche.
-- Comprobación de que el parche aplica contra el `main` actual de AMD.
+- PR upstream actualizado: <https://github.com/lobomfz/VIctory-xmem/pull/389>
 
 ```sh
 sha256sum -c SHA256SUMS
