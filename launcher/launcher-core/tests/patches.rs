@@ -76,6 +76,12 @@ fn applies_twice_without_duplicating() {
 }
 
 #[test]
+fn nvidia_has_no_patches_after_the_upstream_merge() {
+    assert!(patches::for_backend(launcher_core::detect::Backend::Nvidia).is_empty());
+    assert!(!patches::for_backend(launcher_core::detect::Backend::Amd).is_empty());
+}
+
+#[test]
 fn survives_context_drift_with_three_way() {
     let dir = repo("deriva");
     std::fs::write(dir.join("run.rs"), "a\nb\nc\nd\n").unwrap();

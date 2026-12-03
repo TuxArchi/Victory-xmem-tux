@@ -1,36 +1,24 @@
-# v0.4.0
+# v0.4.1
 
-La instalación deja de bloquearse por la GPU. Se puede intentar con cualquier
-AMD o NVIDIA, con avisos y un perfil de bajo consumo.
+Mantiene el soporte de GPU de v0.4.0 y retira los parches que NVIDIA ya aceptó.
+
+## Parches
+
+- Los PRs de NVIDIA están fusionados upstream: Series S
+  ([#5](https://github.com/CrumbleCode/VIctory-xmem-Nvidia/pull/5)) y permiso de
+  ejecución de `tools/doctor.sh`
+  ([#6](https://github.com/CrumbleCode/VIctory-xmem-Nvidia/pull/6)).
+- La línea NVIDIA ya no aplica ningún parche del lanzador.
+- Solo queda el fix de Series S de AMD
+  ([#291](https://github.com/lobomfz/VIctory-xmem/pull/291)), todavía en
+  revisión.
+- La CI de parches vuelve a verde: el parche NVIDIA ya no aplicaba contra el
+  `main` nuevo porque el cambio está en el propio oficial.
 
 ## GPU
 
-- Ya no se exige una NVIDIA RTX de 12 GB con módulos open y ReBAR para instalar
-  o jugar: la tarjeta se acepta y el lanzador explica qué queda fuera de lo
-  probado.
-- Tampoco se bloquea una AMD anterior a RDNA2.
-- Avisos visibles en Inicio, Ajustes y el diagnóstico (`--check`).
-- Sigue sin haber backend para GPU Intel.
-
-## Perfil de bajo consumo
-
-Se elige solo y se escribe en `run.conf`:
-
-- NVIDIA de menos de 6 GB: Series S, 1280×720, sin ray tracing,
-  `VICTORY_TEXTURE_POOL_MB=512` y presupuesto de VRAM con holgura.
-- NVIDIA de 6 a 11 GB: Series X, 1920×1080, sin ray tracing y pool reducido.
-- AMD de menos de 8 GB: Series X, 1280×720, sin ray tracing y pool reducido.
-- En tarjetas dentro de lo probado no se toca nada y se usan los valores del
-  port.
-
-Las claves del perfil se actualizan al cambiar de GPU y se borran al volver a
-una tarjeta compatible.
-
-## Realidad
-
-El port oficial pide 12 GB en NVIDIA y avisa de que las de 8 GB no llegan al
-mundo. El lanzador ya no lo impide, pero no puede garantizar que una GTX 1650
-de 4 GB llegue a jugar; el perfil mínimo es el intento más razonable.
+Se mantiene lo de v0.4.0: cualquier AMD o NVIDIA se acepta, con avisos y perfil
+de bajo consumo si está por debajo de lo probado.
 
 ## Verificación
 

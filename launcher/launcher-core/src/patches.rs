@@ -18,16 +18,7 @@ pub const AMD: &[Patch] = &[Patch {
     text: include_str!("../../patches/amd/series-s.patch"),
 }];
 
-pub const NVIDIA: &[Patch] = &[
-    Patch {
-        name: "series-s.patch",
-        text: include_str!("../../patches/nvidia/series-s.patch"),
-    },
-    Patch {
-        name: "doctor-exec.patch",
-        text: include_str!("../../patches/nvidia/doctor-exec.patch"),
-    },
-];
+pub const NVIDIA: &[Patch] = &[];
 
 pub fn for_backend(backend: crate::detect::Backend) -> &'static [Patch] {
     match backend {
