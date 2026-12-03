@@ -293,11 +293,14 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
         bail!("{err}");
     }
     let (console_default, output_default, bvh_default) = match &selection {
-        Ok((kind, gpu)) => config::defaults_for_gpu(Some(*kind), gpu.rdna),
+        Ok((kind, gpu)) => config::defaults_for_gpu(Some(*kind), gpu.rdna, gpu.vram_mb),
         Err(_) => config::defaults_for(None),
     };
     if let Ok((kind, gpu)) = &selection {
         println!("==> backend: {} · {}", kind.label(), gpu.name);
+        for note in detect::caveats(*kind, gpu) {
+            println!("aviso: {note}");
+        }
     } else if let Err(err) = &selection {
         println!("aviso: {err}");
     }
@@ -309,8 +312,9 @@ fn install(cli: &Cli, port_dir: &Path, game: Option<&Path>) -> Result<ExitCode> 
     let output = cli.output.as_deref().unwrap_or(output_default);
     let bvh = cli.rt || bvh_default;
     let path = config::write(port_dir, &game, console, output, bvh)?;
-    if let Ok((kind, _)) = &selection {
+    if let Ok((kind, gpu)) = &selection {
         let _ = config::set_backend(port_dir, kind.id());
+        let _ = config::apply_memory_profile(port_dir, *kind, gpu);
     }
     println!(
         "==> {} escrito (perfil {console}, {output})",

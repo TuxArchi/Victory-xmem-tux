@@ -84,6 +84,10 @@ pub fn tr_args(key: &'static str, args: &[&dyn std::fmt::Display]) -> String {
 const EN: &[(&str, &str)] = &[
     // interfaz nueva (fase 2)
     ("Abrir carpeta", "Open folder"),
+    (
+        "Cualquier AMD o NVIDIA; Automático prefiere lo probado",
+        "Any AMD or NVIDIA; Automatic prefers what is tested",
+    ),
     ("Aparecerán aquí en cuanto guardes una partida.", "They will appear here once you save a game."),
     ("Aquí aparecerá lo que haga cada trabajo.", "Each job's output will appear here."),
     ("Buscar:", "Search:"),

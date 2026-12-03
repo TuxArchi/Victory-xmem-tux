@@ -154,11 +154,11 @@ impl App {
             _ => "auto".to_string(),
         };
         let selection = detect::choose(&detect::gpus(), &backend);
-        let (rdna, kind) = match &selection {
-            Ok((kind, gpu)) => (gpu.rdna, Some(*kind)),
-            Err(_) => (None, None),
+        let (rdna, vram, kind) = match &selection {
+            Ok((kind, gpu)) => (gpu.rdna, gpu.vram_mb, Some(*kind)),
+            Err(_) => (None, None, None),
         };
-        let (console, output, rt) = config::defaults_for_gpu(kind, rdna);
+        let (console, output, rt) = config::defaults_for_gpu(kind, rdna, vram);
         let (selected, selection_error) = match selection {
             Ok(found) => (Some(found), None),
             Err(err) => (None, Some(err)),
@@ -293,6 +293,14 @@ impl App {
         runner::has_binary(&self.port_dir)
     }
 
+    /// Avisos de compatibilidad de la GPU elegida (vacío si está probada).
+    fn gpu_caveats(&self) -> Vec<String> {
+        self.selected
+            .as_ref()
+            .map(|(kind, gpu)| detect::caveats(*kind, gpu))
+            .unwrap_or_default()
+    }
+
     /// Guarda preferencias y, si hay juego, `run.conf` (con idioma).
     fn save(&mut self) {
         self.settings.dir = self.dir_amd.to_string_lossy().to_string();
@@ -325,8 +333,9 @@ impl App {
                 self.rt,
                 Some(i18n::code()),
             );
-            if let Some((kind, _)) = &self.selected {
+            if let Some((kind, gpu)) = &self.selected {
                 let _ = config::set_backend(&self.port_dir, kind.id());
+                let _ = config::apply_memory_profile(&self.port_dir, *kind, gpu);
             }
             let path = self.port_dir.join("run.conf");
             let mut conf = config::RunConf::load(&path);
@@ -513,8 +522,9 @@ impl App {
                 self.say(format!("no pude escribir run.conf: {err}"), true);
                 return;
             }
-            if let Some((kind, _)) = &self.selected {
+            if let Some((kind, gpu)) = &self.selected {
                 let _ = config::set_backend(&self.port_dir, kind.id());
+                let _ = config::apply_memory_profile(&self.port_dir, *kind, gpu);
             }
         }
         let job = Job::spawn(
@@ -605,8 +615,9 @@ impl App {
             self.say(format!("no pude escribir run.conf: {err}"), true);
             return;
         }
-        if let Some((kind, _)) = &self.selected {
+        if let Some((kind, gpu)) = &self.selected {
             let _ = config::set_backend(&self.port_dir, kind.id());
+            let _ = config::apply_memory_profile(&self.port_dir, *kind, gpu);
         }
         match spawn_detached(&self.port_dir, "./run.sh", &["play".to_string()]) {
             Ok(()) => {

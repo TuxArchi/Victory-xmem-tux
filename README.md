@@ -47,6 +47,23 @@ chmod +x Victory-Launcher-x86_64.AppImage
 En Ajustes se elige el backend (`Automático`, `AMD` o `NVIDIA`) y si se
 actualiza el port automáticamente.
 
+### GPU no probadas
+
+El lanzador acepta cualquier GPU AMD o NVIDIA, no solo las que el port oficial
+tiene probadas. Si la tarjeta está por debajo (AMD anterior a RDNA2, NVIDIA sin
+12 GB, sin módulos open o sin Resizable BAR), la instalación sigue adelante con
+un aviso visible y un perfil de bajo consumo:
+
+- NVIDIA de menos de 6 GB: Series S, 1280×720, sin ray tracing, pool de
+  texturas de 512 MB y presupuesto de VRAM con holgura para el escritorio.
+- NVIDIA de 6 a 11 GB: Series X, 1920×1080, sin ray tracing.
+- AMD de menos de 8 GB: Series X, 1280×720, sin ray tracing y pool reducido.
+
+El port oficial avisa de que las tarjetas de 8 GB no llegan al mundo y pide
+12 GB; con 4 GB es probable que tampoco. El lanzador ya no lo impide, pero no
+puede garantizar que el juego funcione por debajo de esos mínimos. Las GPU
+Intel no tienen backend en el port.
+
 ## Compilar
 
 ```sh

@@ -157,6 +157,15 @@ impl App {
                 return;
             }
 
+            for note in self.gpu_caveats() {
+                ui.label(
+                    RichText::new(format!("▲ {note}"))
+                        .size(theme::NOTE)
+                        .color(theme::WARN),
+                );
+                ui.add_space(2.0);
+            }
+
             if !installed {
                 ui.label(
                     RichText::new(i18n::tr("Instalar el port"))

@@ -91,17 +91,101 @@ pub fn defaults_for(rdna: Option<u8>) -> (&'static str, &'static str, bool) {
     }
 }
 
-/// Igual que [`defaults_for`], teniendo en cuenta el backend.
+/// Igual que [`defaults_for`], teniendo en cuenta el backend y la VRAM.
 ///
-/// El port NVIDIA está probado a 2560x1440 con ray tracing; si no hay backend
-/// claro se mantienen los valores por RDNA.
+/// El port NVIDIA está probado a 2560x1440 con ray tracing en 12 GB. Con menos
+/// VRAM se baja el perfil en vez de bloquear la instalación: 6-11 GB a 1080p
+/// sin ray tracing, y por debajo de 6 GB a Series S 720p. En AMD, por debajo de
+/// 6 GB también se baja a 720p sin ray tracing.
 pub fn defaults_for_gpu(
     backend: Option<crate::detect::Backend>,
     rdna: Option<u8>,
+    vram_mb: Option<u64>,
 ) -> (&'static str, &'static str, bool) {
+    let vram = vram_mb.unwrap_or(0);
     match backend {
-        Some(crate::detect::Backend::Nvidia) => ("series-x", "2560x1440", true),
+        Some(crate::detect::Backend::Nvidia) => {
+            if vram >= 11_000 {
+                ("series-x", "2560x1440", true)
+            } else if vram >= 6 * 1024 {
+                ("series-x", "1920x1080", false)
+            } else {
+                ("series-s", "1280x720", false)
+            }
+        }
+        Some(crate::detect::Backend::Amd) if vram > 0 && vram < 7 * 1024 => {
+            ("series-x", "1280x720", false)
+        }
         _ => defaults_for(rdna),
+    }
+}
+
+/// Ajustes de memoria para tarjetas por debajo de lo que el port tiene probado.
+///
+/// Son los que más pesan en VRAM y no dependen de FSR 4: el tope del pool de
+/// texturas y, en NVIDIA, un presupuesto de VRAM con holgura para el
+/// escritorio. Con `None` se deja el valor por defecto del port.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MemoryProfile {
+    pub texture_pool_mb: Option<u64>,
+    pub vram_budget_mb: Option<u64>,
+}
+
+/// Perfil de memoria recomendado para la tarjeta.
+pub fn memory_profile(kind: crate::detect::Backend, gpu: &crate::detect::Gpu) -> MemoryProfile {
+    let vram = gpu.vram_mb.unwrap_or(0);
+    match kind {
+        crate::detect::Backend::Nvidia => {
+            if vram == 0 || vram >= 11_000 {
+                return MemoryProfile::default();
+            }
+            let texture_pool_mb = match vram {
+                v if v < 5 * 1024 => 512,
+                v if v < 8 * 1024 => 768,
+                _ => 1024,
+            };
+            // Deja 768 MiB al escritorio en las más pequeñas y 1 GiB en el
+            // resto, sin bajar de 3 GiB (por debajo el port no cabe).
+            let reserve = if vram < 5 * 1024 { 768 } else { 1024 };
+            MemoryProfile {
+                texture_pool_mb: Some(texture_pool_mb),
+                vram_budget_mb: Some(vram.saturating_sub(reserve).max(3 * 1024)),
+            }
+        }
+        crate::detect::Backend::Amd => {
+            if vram == 0 || vram >= 7 * 1024 {
+                return MemoryProfile::default();
+            }
+            MemoryProfile {
+                texture_pool_mb: Some(if vram < 5 * 1024 { 768 } else { 1024 }),
+                vram_budget_mb: None,
+            }
+        }
+    }
+}
+
+/// Escribe (o borra) las claves del perfil de memoria en `run.conf`.
+pub fn apply_memory_profile(
+    port_dir: &Path,
+    kind: crate::detect::Backend,
+    gpu: &crate::detect::Gpu,
+) -> std::io::Result<()> {
+    let path = port_dir.join("run.conf");
+    let mut conf = RunConf::load(&path);
+    let profile = memory_profile(kind, gpu);
+    set_or_remove(
+        &mut conf,
+        "VICTORY_TEXTURE_POOL_MB",
+        profile.texture_pool_mb,
+    );
+    set_or_remove(&mut conf, "VICTORY_VRAM_BUDGET_MB", profile.vram_budget_mb);
+    conf.save(&path)
+}
+
+fn set_or_remove<T: ToString>(conf: &mut RunConf, key: &str, value: Option<T>) {
+    match value {
+        Some(value) => conf.set(key, &value.to_string()),
+        None => conf.remove(key),
     }
 }
 
@@ -286,6 +370,84 @@ mod tests {
         let locale = conf.get("LC_ALL").unwrap();
         assert!(locale_available(&locale), "{locale}");
         assert_eq!(conf.get("LANGUAGE").as_deref(), Some("es"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn nvidia_card(vram_mb: u64) -> crate::detect::Gpu {
+        crate::detect::Gpu {
+            name: "NVIDIA".into(),
+            vendor_id: "0x10de".into(),
+            device_id: String::new(),
+            pci: String::new(),
+            vram_mb: Some(vram_mb),
+            rdna: None,
+            amd: false,
+            nvidia: true,
+            compute_cap: None,
+            driver: None,
+            open_modules: Some(true),
+            bar1_mb: None,
+        }
+    }
+
+    #[test]
+    fn small_nvidia_gets_the_minimum_profile() {
+        use crate::detect::Backend;
+        assert_eq!(
+            defaults_for_gpu(Some(Backend::Nvidia), None, Some(4 * 1024)),
+            ("series-s", "1280x720", false)
+        );
+        let profile = memory_profile(Backend::Nvidia, &nvidia_card(4 * 1024));
+        assert_eq!(profile.texture_pool_mb, Some(512));
+        assert_eq!(profile.vram_budget_mb, Some(3 * 1024 + 256));
+    }
+
+    #[test]
+    fn tested_nvidia_keeps_ray_tracing() {
+        use crate::detect::Backend;
+        assert_eq!(
+            defaults_for_gpu(Some(Backend::Nvidia), None, Some(12 * 1024)),
+            ("series-x", "2560x1440", true)
+        );
+        assert_eq!(
+            memory_profile(Backend::Nvidia, &nvidia_card(12 * 1024)),
+            MemoryProfile::default()
+        );
+    }
+
+    #[test]
+    fn eight_gb_amd_keeps_its_defaults() {
+        use crate::detect::Backend;
+        assert_eq!(
+            defaults_for_gpu(Some(Backend::Amd), Some(2), Some(8176)),
+            ("series-x", "1920x1080", false)
+        );
+        let mut gpu = nvidia_card(8176);
+        gpu.nvidia = false;
+        gpu.amd = true;
+        gpu.vendor_id = "0x1002".into();
+        gpu.rdna = Some(2);
+        assert_eq!(memory_profile(Backend::Amd, &gpu), MemoryProfile::default());
+    }
+
+    #[test]
+    fn memory_profile_is_written_and_cleared() {
+        use crate::detect::Backend;
+        let dir = std::env::temp_dir().join(format!("victory-profile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("run.conf");
+        RunConf::default().save(&path).unwrap();
+
+        apply_memory_profile(&dir, Backend::Nvidia, &nvidia_card(4 * 1024)).unwrap();
+        let conf = RunConf::load(&path);
+        assert_eq!(conf.get("VICTORY_TEXTURE_POOL_MB").as_deref(), Some("512"));
+        assert_eq!(conf.get("VICTORY_VRAM_BUDGET_MB").as_deref(), Some("3328"));
+
+        apply_memory_profile(&dir, Backend::Nvidia, &nvidia_card(12 * 1024)).unwrap();
+        let conf = RunConf::load(&path);
+        assert_eq!(conf.get("VICTORY_TEXTURE_POOL_MB"), None);
+        assert_eq!(conf.get("VICTORY_VRAM_BUDGET_MB"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

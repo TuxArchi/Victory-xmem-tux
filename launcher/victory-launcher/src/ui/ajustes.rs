@@ -142,7 +142,7 @@ impl App {
                     widgets::setting_row(
                         ui,
                         "Backend",
-                        "Automático elige AMD RDNA2+ o NVIDIA RTX de 12 GB",
+                        "Cualquier AMD o NVIDIA; Automático prefiere lo probado",
                         |ui| {
                             let mut backend = self.backend.clone();
                             egui::ComboBox::from_id_salt("backend")
@@ -199,6 +199,13 @@ impl App {
                             ui.label(
                                 RichText::new(detail).size(theme::NOTE).color(theme::MUTED),
                             );
+                            for note in detect::caveats(*kind, gpu) {
+                                ui.label(
+                                    RichText::new(format!("▲ {note}"))
+                                        .size(theme::NOTE)
+                                        .color(theme::WARN),
+                                );
+                            }
                         }
                         (None, Some(err)) => {
                             ui.label(
@@ -432,12 +439,12 @@ impl App {
     }
 
     fn reset_defaults(&mut self) {
-        let (rdna, kind) = self
+        let (rdna, vram, kind) = self
             .selected
             .as_ref()
-            .map(|(kind, gpu)| (gpu.rdna, Some(*kind)))
-            .unwrap_or((None, None));
-        let (console, output, rt) = launcher_core::config::defaults_for_gpu(kind, rdna);
+            .map(|(kind, gpu)| (gpu.rdna, gpu.vram_mb, Some(*kind)))
+            .unwrap_or((None, None, None));
+        let (console, output, rt) = launcher_core::config::defaults_for_gpu(kind, rdna, vram);
         self.console = console.to_string();
         self.output = output.to_string();
         self.rt = rt;

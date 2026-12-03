@@ -320,57 +320,38 @@ pub struct Memory {
 
 /// Elige la tarjeta y el backend según la preferencia (`auto`, `amd`, `nvidia`).
 ///
-/// AMD exige RDNA2 o superior. NVIDIA exige una RTX con al menos 12 GB y los
-/// módulos open; el `doctor` del port comprueba driver y ReBAR con más detalle.
+/// Solo falla si no hay ninguna GPU AMD o NVIDIA. Lo que el port oficial tiene
+/// probado (AMD RDNA2+, NVIDIA RTX de 12 GB con módulos open y ReBAR) decide
+/// qué tarjeta se prefiere, pero una tarjeta por debajo sigue siendo válida:
+/// [`caveats`] explica el riesgo y el lanzador aplica un perfil de bajo
+/// consumo. Así una GTX 1650 de 4 GB puede intentarlo en vez de quedarse en
+/// «no compatible».
 pub fn choose(gpus: &[Gpu], preference: &str) -> Result<(Backend, Gpu), String> {
     let pref = preference.trim().to_ascii_lowercase();
-    let amd = gpus
-        .iter()
-        .filter(|g| g.amd && g.rdna.unwrap_or(0) >= 2)
-        .max_by_key(|g| g.vram_mb.unwrap_or(0))
-        .cloned();
-    let nvidia_ok = gpus
-        .iter()
-        .filter(|g| {
-            g.nvidia
-                && g.vram_mb.unwrap_or(0) >= 11_000
-                && g.open_modules != Some(false)
-                && g.bar1_mb.map_or(true, |bar| bar > 256)
-        })
-        .max_by_key(|g| g.vram_mb.unwrap_or(0))
-        .cloned();
-    let any_nvidia = gpus
-        .iter()
-        .filter(|g| g.nvidia)
-        .max_by_key(|g| g.vram_mb.unwrap_or(0))
-        .cloned();
-
-    let nvidia_error = || -> String {
-        match &any_nvidia {
-            Some(g) if g.open_modules == Some(false) => {
-                "NVIDIA con módulos propietarios; instala los módulos open (nvidia-open)"
-                    .to_string()
-            }
-            Some(g) if g.vram_mb.unwrap_or(0) < 11_000 => format!(
-                "NVIDIA con {} MiB; el backend NVIDIA necesita 12 GB",
-                g.vram_mb.unwrap_or(0)
-            ),
-            Some(g) if g.bar1_mb.is_some_and(|bar| bar <= 256) => format!(
-                "NVIDIA con Resizable BAR desactivado (BAR1 {} MiB); activa Above 4G Decoding y Re-Size BAR en la BIOS",
-                g.bar1_mb.unwrap_or(0)
-            ),
-            Some(_) => "NVIDIA no compatible con el backend NVIDIA".to_string(),
-            None => "no se encontró una GPU NVIDIA".to_string(),
-        }
+    let best = |keep: &dyn Fn(&Gpu) -> bool| {
+        gpus.iter()
+            .filter(|g| keep(g))
+            .max_by_key(|g| g.vram_mb.unwrap_or(0))
+            .cloned()
     };
-    let amd_error = || "no hay una GPU AMD RDNA2 o superior".to_string();
+    let amd_ok = best(&|g| g.amd && g.rdna.unwrap_or(0) >= 2);
+    let nvidia_ok = best(&|g| {
+        g.nvidia
+            && g.vram_mb.unwrap_or(0) >= 11_000
+            && g.open_modules != Some(false)
+            && g.bar1_mb.map_or(true, |bar| bar > 256)
+    });
+    let any_amd = best(&|g| g.amd);
+    let any_nvidia = best(&|g| g.nvidia);
 
     match pref.as_str() {
-        "amd" => amd.map(|g| (Backend::Amd, g)).ok_or_else(amd_error),
-        "nvidia" => nvidia_ok
+        "amd" => any_amd
+            .map(|g| (Backend::Amd, g))
+            .ok_or_else(|| "no se encontró una GPU AMD".to_string()),
+        "nvidia" => any_nvidia
             .map(|g| (Backend::Nvidia, g))
-            .ok_or_else(nvidia_error),
-        _ => match (amd, nvidia_ok) {
+            .ok_or_else(|| "no se encontró una GPU NVIDIA".to_string()),
+        _ => match (amd_ok, nvidia_ok) {
             (Some(a), Some(n)) => {
                 if n.vram_mb.unwrap_or(0) > a.vram_mb.unwrap_or(0) {
                     Ok((Backend::Nvidia, n))
@@ -380,17 +361,89 @@ pub fn choose(gpus: &[Gpu], preference: &str) -> Result<(Backend, Gpu), String> 
             }
             (Some(a), None) => Ok((Backend::Amd, a)),
             (None, Some(n)) => Ok((Backend::Nvidia, n)),
-            (None, None) => {
-                if any_nvidia.is_some() {
-                    Err(nvidia_error())
-                } else if gpus.is_empty() {
-                    Err("no se encontró ninguna GPU".to_string())
-                } else {
-                    Err("no hay una GPU compatible: se requiere AMD RDNA2+ o NVIDIA RTX de 12 GB con módulos open".to_string())
+            (None, None) => match (any_amd, any_nvidia) {
+                (Some(a), Some(n)) => {
+                    if n.vram_mb.unwrap_or(0) > a.vram_mb.unwrap_or(0) {
+                        Ok((Backend::Nvidia, n))
+                    } else {
+                        Ok((Backend::Amd, a))
+                    }
                 }
-            }
+                (Some(a), None) => Ok((Backend::Amd, a)),
+                (None, Some(n)) => Ok((Backend::Nvidia, n)),
+                (None, None) => {
+                    if gpus.is_empty() {
+                        Err("no se encontró ninguna GPU".to_string())
+                    } else {
+                        Err(
+                            "no hay una GPU AMD o NVIDIA; el port no tiene backend para otras tarjetas"
+                                .to_string(),
+                        )
+                    }
+                }
+            },
         },
     }
+}
+
+/// Motivos por los que una tarjeta queda por debajo de lo que el port oficial
+/// tiene probado. La lista vacía significa que está dentro de lo probado.
+///
+/// No son errores: el lanzador deja instalar y jugar igualmente, con un perfil
+/// de bajo consumo y estos avisos visibles.
+pub fn caveats(kind: Backend, gpu: &Gpu) -> Vec<String> {
+    let mut out = Vec::new();
+    let vram = gpu.vram_mb.unwrap_or(0);
+    match kind {
+        Backend::Amd => {
+            match gpu.rdna {
+                Some(rdna) if rdna >= 2 => {}
+                Some(rdna) => out.push(format!(
+                    "AMD RDNA{rdna}: el port está probado en RDNA2 o superior"
+                )),
+                None => out.push(
+                    "no se pudo identificar la generación AMD; el port está probado en RDNA2 o superior"
+                        .to_string(),
+                ),
+            }
+            if vram > 0 && vram < 7 * 1024 {
+                out.push(format!(
+                    "AMD con {vram} MiB de VRAM: por debajo de 8 GB se usará un perfil mínimo"
+                ));
+            }
+        }
+        Backend::Nvidia => {
+            if vram > 0 && vram < 11_000 {
+                out.push(format!(
+                    "NVIDIA con {vram} MiB de VRAM: el port oficial pide 12 GB y las de 8 GB no llegan al mundo; se intentará con un perfil mínimo"
+                ));
+            }
+            match gpu.open_modules {
+                Some(false) => out.push(
+                    "módulos NVIDIA propietarios; el port necesita los módulos open (nvidia-open)"
+                        .to_string(),
+                ),
+                None => out.push(
+                    "no se pudo leer si los módulos NVIDIA son open; el port necesita nvidia-open"
+                        .to_string(),
+                ),
+                Some(true) => {}
+            }
+            if gpu.bar1_mb.is_some_and(|bar| bar <= 256) {
+                out.push(
+                    "Resizable BAR desactivado: activa Above 4G Decoding y Re-Size BAR en la BIOS"
+                        .to_string(),
+                );
+            }
+            if gpu.compute_cap.is_some_and(|cap| cap < 8.0) {
+                out.push(format!(
+                    "NVIDIA compute {}: Turing no está probada en este port",
+                    gpu.compute_cap.unwrap_or(0.0)
+                ));
+            }
+        }
+    }
+    out
 }
 
 pub fn memory() -> Memory {
@@ -638,7 +691,19 @@ impl Report {
                         )
                     }
                 };
-                r.push(Check::new("GPU", Status::Ok, detail));
+                r.push(Check::new(
+                    "GPU",
+                    if caveats(kind, &g).is_empty() {
+                        Status::Ok
+                    } else {
+                        Status::Warn
+                    },
+                    detail,
+                ));
+                let notes = caveats(kind, &g);
+                if !notes.is_empty() {
+                    r.push(Check::new("Soporte GPU", Status::Warn, notes.join(" · ")));
+                }
                 r.push(Check::new("Backend", Status::Ok, kind.label().to_string()));
                 if kind == Backend::Nvidia {
                     let driver = g.driver.as_deref().unwrap_or("");
@@ -863,28 +928,70 @@ mod tests {
     }
 
     #[test]
-    fn nvidia_needs_12_gb_and_open_modules() {
-        let mut small = gpu("NVIDIA", false, None, true, 8 * 1024);
+    fn nvidia_small_or_proprietary_is_allowed_with_caveats() {
+        let mut small = gpu("NVIDIA", false, None, true, 4 * 1024);
         small.open_modules = Some(true);
-        assert!(choose(&[small], "nvidia").is_err());
+        let (backend, card) = choose(&[small], "nvidia").unwrap();
+        assert_eq!(backend, Backend::Nvidia);
+        assert_eq!(card.vram_mb, Some(4 * 1024));
+        assert!(!caveats(Backend::Nvidia, &card).is_empty());
 
         let mut closed = gpu("NVIDIA", false, None, true, 12 * 1024);
         closed.open_modules = Some(false);
-        assert!(choose(&[closed], "nvidia").is_err());
+        let (backend, card) = choose(&[closed], "nvidia").unwrap();
+        assert_eq!(backend, Backend::Nvidia);
+        assert!(caveats(Backend::Nvidia, &card)
+            .iter()
+            .any(|c| c.contains("nvidia-open")));
     }
 
     #[test]
-    fn nvidia_needs_resizable_bar() {
+    fn nvidia_without_resizable_bar_is_allowed_with_caveat() {
         let mut nv = gpu("NVIDIA", false, None, true, 12 * 1024);
         nv.open_modules = Some(true);
         nv.bar1_mb = Some(256);
-        assert!(choose(&[nv], "nvidia").is_err());
+        let (backend, card) = choose(&[nv], "nvidia").unwrap();
+        assert_eq!(backend, Backend::Nvidia);
+        assert!(caveats(Backend::Nvidia, &card)
+            .iter()
+            .any(|c| c.contains("Resizable BAR")));
     }
 
     #[test]
-    fn manual_amd_rejects_rdna1() {
+    fn manual_amd_accepts_rdna1_with_caveat() {
         let gpus = vec![gpu("AMD", true, Some(1), false, 8 * 1024)];
-        assert!(choose(&gpus, "amd").is_err());
+        let (backend, card) = choose(&gpus, "amd").unwrap();
+        assert_eq!(backend, Backend::Amd);
+        assert!(!caveats(Backend::Amd, &card).is_empty());
+    }
+
+    #[test]
+    fn eight_gb_amd_stays_supported() {
+        // Una de 8 GB reporta ~8176 MiB por la VRAM reservada.
+        let gpus = vec![gpu("AMD", true, Some(2), false, 8176)];
+        let (backend, card) = choose(&gpus, "auto").unwrap();
+        assert_eq!(backend, Backend::Amd);
+        assert!(caveats(Backend::Amd, &card).is_empty());
+    }
+
+    #[test]
+    fn no_gpu_at_all_still_fails() {
+        assert!(choose(&[], "auto").is_err());
+        let intel = Gpu {
+            name: "Intel Arc".into(),
+            vendor_id: "0x8086".into(),
+            device_id: String::new(),
+            pci: String::new(),
+            vram_mb: Some(8 * 1024),
+            rdna: None,
+            amd: false,
+            nvidia: false,
+            compute_cap: None,
+            driver: None,
+            open_modules: None,
+            bar1_mb: None,
+        };
+        assert!(choose(&[intel], "auto").is_err());
     }
 
     #[test]
