@@ -541,6 +541,74 @@ pub fn info_row(ui: &mut Ui, label: &str, right: impl FnOnce(&mut Ui)) {
     hairline(ui);
 }
 
+/// Barra de cabecera: contenido a la izquierda y acciones a la derecha (se
+/// añaden de derecha a izquierda). Si no caben en una fila, las acciones bajan
+/// a una segunda fila en vez de pisar lo de la izquierda. Los anchos se miden
+/// al pintar y se usan en el fotograma siguiente.
+pub fn toolbar(
+    ui: &mut Ui,
+    id_salt: &str,
+    left: impl FnOnce(&mut Ui),
+    actions: impl FnOnce(&mut Ui),
+) {
+    const GAP: f32 = 16.0;
+    let id = ui.id().with(("toolbar", id_salt));
+    let (left_w, actions_w): (f32, f32) = ui.data(|d| d.get_temp(id)).unwrap_or((0.0, 0.0));
+    let fits = left_w + GAP + actions_w <= ui.available_width();
+    let right = egui::Layout::right_to_left(egui::Align::Center);
+
+    let (left_now, actions_now) = if fits {
+        ui.horizontal(|ui| {
+            let left_now = ui.horizontal(left).response.rect.width();
+            let actions_now = ui.with_layout(right, actions).response.rect.width();
+            (left_now, actions_now)
+        })
+        .inner
+    } else {
+        let left_now = ui.horizontal_wrapped(left).response.rect.width();
+        ui.add_space(4.0);
+        let actions_now = ui
+            .horizontal(|ui| ui.with_layout(right, actions).response.rect.width())
+            .inner;
+        (left_now, actions_now)
+    };
+
+    if (left_now - left_w).abs() > 0.5 || (actions_now - actions_w).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, (left_now, actions_now)));
+        ui.ctx().request_repaint();
+    }
+}
+
+/// Registro en monoespaciada que solo pinta las filas visibles. La altura de
+/// fila y el espacio entre filas son los mismos al medir y al pintar; si no,
+/// el desplazamiento cree que hay más contenido del que se dibuja y queda un
+/// hueco al final.
+pub fn mono_log<S: AsRef<str>>(
+    ui: &mut Ui,
+    area: egui::ScrollArea,
+    lines: &[S],
+    color: impl Fn(&str) -> Color32,
+) {
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
+        area.show_rows(ui, row_h, lines.len(), |ui, range| {
+            for line in &lines[range] {
+                let line = line.as_ref();
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(line)
+                            .monospace()
+                            .size(theme::MONO)
+                            .color(color(line)),
+                    )
+                    .extend(),
+                );
+            }
+        });
+    });
+}
+
 /// Fila de acción: título y explicación a la izquierda, controles a la derecha.
 pub fn action_row(ui: &mut Ui, title: &str, note: &str, controls: impl FnOnce(&mut Ui)) {
     ui.add_space(12.0);

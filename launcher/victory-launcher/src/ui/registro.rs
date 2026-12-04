@@ -1,6 +1,6 @@
 //! Registro: la última partida, con búsqueda y filtro de errores.
 
-use eframe::egui::{self, RichText};
+use eframe::egui;
 
 use crate::{theme, widgets};
 
@@ -19,36 +19,42 @@ impl App {
             ui.set_min_width(ui.available_width());
             ui.set_min_height(ui.available_height());
 
-            ui.horizontal(|ui| {
-                ui.label(theme::icon(theme::ICON_SEARCH, 15.0).color(theme::FAINT));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.log_filter)
-                        .hint_text(i18n::tr("Buscar en el registro"))
-                        .desired_width(240.0),
-                );
-                widgets::switch(ui, &mut self.log_errors, i18n::tr("sólo errores"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let mut copy = false;
+            let mut refresh = false;
+            widgets::toolbar(
+                ui,
+                "registro",
+                |ui| {
+                    ui.label(theme::icon(theme::ICON_SEARCH, 15.0).color(theme::FAINT));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.log_filter)
+                            .hint_text(i18n::tr("Buscar en el registro"))
+                            .desired_width(240.0),
+                    );
+                    widgets::switch(ui, &mut self.log_errors, i18n::tr("sólo errores"));
+                },
+                |ui| {
                     if widgets::secondary(ui, i18n::tr("Abrir carpeta")).clicked() {
                         super::mantenimiento::open_folder(&self.port_dir.join("local/run"));
                     }
-                    if widgets::secondary(
+                    copy = widgets::secondary(
                         ui,
                         &format!("{}  {}", theme::ICON_COPY, i18n::tr("Copiar")),
                     )
-                    .clicked()
-                    {
-                        ui.ctx().copy_text(self.filtered_view().join("\n"));
-                    }
-                    if widgets::secondary(
+                    .clicked();
+                    refresh = widgets::secondary(
                         ui,
                         &format!("{}  {}", theme::ICON_REFRESH, i18n::tr("Refrescar")),
                     )
-                    .clicked()
-                    {
-                        self.reload_log();
-                    }
-                });
-            });
+                    .clicked();
+                },
+            );
+            if copy {
+                ui.ctx().copy_text(self.filtered_view().join("\n"));
+            }
+            if refresh {
+                self.reload_log();
+            }
             ui.add_space(8.0);
             widgets::hairline(ui);
             ui.add_space(6.0);
@@ -69,29 +75,21 @@ impl App {
             }
 
             // Solo se pintan las filas visibles: los registros tienen miles.
-            let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + 2.0;
-            egui::ScrollArea::both()
-                .auto_shrink([false, false])
-                .stick_to_bottom(true)
-                .show_rows(ui, row_h, lines, |ui, range| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    for line in &self.log_view[range] {
-                        let color = if is_error(line) {
-                            theme::FAIL
-                        } else {
-                            theme::DIM
-                        };
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(line)
-                                    .monospace()
-                                    .size(theme::MONO)
-                                    .color(color),
-                            )
-                            .extend(),
-                        );
+            widgets::mono_log(
+                ui,
+                egui::ScrollArea::both()
+                    .id_salt("registro")
+                    .auto_shrink([false, false])
+                    .stick_to_bottom(true),
+                &self.log_view,
+                |line| {
+                    if is_error(line) {
+                        theme::FAIL
+                    } else {
+                        theme::DIM
                     }
-                });
+                },
+            );
         });
     }
 

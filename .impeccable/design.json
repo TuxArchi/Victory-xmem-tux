@@ -1,62 +1,147 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-04T23:00:00Z",
+  "generatedAt": "2026-12-04T23:33:34Z",
   "title": "Design System: VIctory Launcher",
   "extensions": {
     "colorMeta": {
-      "accent-lavender": {
+      "accent-coral": {
         "role": "primary",
-        "displayName": "Lavender Action"
+        "displayName": "Rosa coral",
+        "tonalRamp": [
+          "#4a0f1e",
+          "#7a1f35",
+          "#a8304d",
+          "#d0476a",
+          "#f76685",
+          "#ff86a0",
+          "#ffb0c1",
+          "#ffdbe3"
+        ]
       },
       "glow-violet": {
         "role": "secondary",
-        "displayName": "Violet Glow"
+        "displayName": "Violeta atardecer",
+        "tonalRamp": [
+          "#1f0d30",
+          "#361853",
+          "#542479",
+          "#6f31a0",
+          "#813dbb",
+          "#9d64cc",
+          "#bf97de",
+          "#e2cdf0"
+        ]
       },
-      "glow-teal": {
+      "glow-ocean": {
+        "role": "secondary",
+        "displayName": "Océano",
+        "tonalRamp": [
+          "#121839",
+          "#1f2a66",
+          "#2f3e94",
+          "#3f50b6",
+          "#4c5fca",
+          "#7282d6",
+          "#a1ace4",
+          "#d1d6f2"
+        ]
+      },
+      "glow-sunset": {
+        "role": "secondary",
+        "displayName": "Naranja atardecer",
+        "tonalRamp": [
+          "#4a1c0c",
+          "#7a3018",
+          "#a84626",
+          "#d6623d",
+          "#ff885f",
+          "#ffa384",
+          "#ffc4ae",
+          "#ffe3d8"
+        ]
+      },
+      "glow-magenta": {
         "role": "tertiary",
-        "displayName": "Teal Glow"
+        "displayName": "Magenta de trabajo",
+        "tonalRamp": [
+          "#3a0f2c",
+          "#5f1a48",
+          "#872766",
+          "#ad3586",
+          "#cc46a0",
+          "#d86fb5",
+          "#e7a0cf",
+          "#f4d0e8"
+        ]
       },
       "ground": {
         "role": "neutral",
-        "displayName": "Black Ground"
+        "displayName": "Negro cálido"
       },
       "glass": {
         "role": "neutral",
-        "displayName": "Glass (white 8%)"
+        "displayName": "Vidrio (blanco 8 %)"
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Blanco cálido"
+      },
+      "ok": {
+        "role": "semantic",
+        "displayName": "OK"
+      },
+      "warn": {
+        "role": "semantic",
+        "displayName": "Aviso (ámbar)"
+      },
+      "fail": {
+        "role": "semantic",
+        "displayName": "Fallo"
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "The state heading on Inicio only."
+        "purpose": "El título del estado en Inicio."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "El título de cada pantalla."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Títulos de sección dentro de un panel."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texto y controles; Medium en botones y pestañas."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Notas y ayudas bajo los títulos."
       },
       "data": {
         "displayName": "Data",
-        "purpose": "Commits, paths, sizes, logs."
+        "purpose": "Registros, rutas, commits y tamaños."
       }
     },
     "shadows": [
       {
-        "name": "sheet",
-        "value": "0 10px 30px rgba(0,0,0,0.47)",
-        "purpose": "The content sheet over the ground."
-      },
-      {
-        "name": "primary",
-        "value": "0 6px 18px rgba(0,0,0,0.43)",
-        "purpose": "The single primary action."
-      },
-      {
-        "name": "popup",
-        "value": "0 8px 22px rgba(0,0,0,0.59)",
-        "purpose": "Toasts, menus, combo popups."
+        "name": "toast",
+        "value": "0 8px 22px rgba(0,0,0,0.63)",
+        "purpose": "Avisos flotantes sobre el contenido; los paneles no llevan sombra."
       }
     ],
     "motion": [
       {
         "name": "glow-drift",
-        "value": "sin(t*0.7), repaint every 50 ms",
-        "purpose": "Busy state only."
+        "value": "sin(t*0.7), repintado cada 50 ms",
+        "purpose": "Los brillos del fondo derivan solo mientras hay un trabajo en marcha."
+      },
+      {
+        "name": "switch",
+        "value": "120 ms",
+        "purpose": "Transición del interruptor."
       }
     ],
     "breakpoints": [
@@ -74,68 +159,117 @@
     {
       "name": "Primary Pill",
       "kind": "button",
-      "description": "One per screen: Jugar, Instalar, Reintentar.",
-      "html": "<button class=\"ds-primary\">▶ Jugar</button>",
-      "css": ".ds-primary{background:#9c8cff;color:#140c33;font:600 17px Geist,sans-serif;height:54px;padding:0 30px;border:0;border-radius:999px}.ds-primary:hover{background:#b0a3ff}"
+      "refersTo": "button-primary-big",
+      "description": "Una por pantalla: Jugar, Instalar, Reintentar.",
+      "html": "<button class=\"ds-primary\">Jugar</button>",
+      "css": ".ds-primary{background:#f76685;color:#2a0812;font:600 17px Geist,sans-serif;height:54px;padding:0 30px;border:0;border-radius:999px;cursor:pointer}.ds-primary:hover{background:#ff86a0}.ds-primary:active{background:#e05270}.ds-primary:focus-visible{outline:2px solid #fff;outline-offset:4px}"
     },
     {
       "name": "Quiet Pill",
       "kind": "button",
-      "description": "Secondary actions on glass.",
-      "html": "<button class=\"ds-quiet\">Cambiar</button>",
-      "css": ".ds-quiet{background:rgba(255,255,255,.08);color:#f3f1fa;font:500 14.5px Geist,sans-serif;height:40px;padding:0 16px;border:1px solid rgba(255,255,255,.15);border-radius:999px}"
+      "refersTo": "button-quiet",
+      "description": "Acciones secundarias: Copiar, Refrescar, Abrir carpeta.",
+      "html": "<button class=\"ds-quiet\">Copiar</button>",
+      "css": ".ds-quiet{background:rgba(255,255,255,.08);color:#f7f0f4;font:500 14.5px Geist,sans-serif;height:40px;padding:0 16px;border:1px solid rgba(255,255,255,.15);border-radius:999px;cursor:pointer}.ds-quiet:hover{background:rgba(255,255,255,.14)}.ds-quiet:active{background:rgba(255,255,255,.18)}.ds-quiet:focus-visible{outline:2px solid #fff;outline-offset:4px}"
+    },
+    {
+      "name": "Danger Pill",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Acciones destructivas.",
+      "html": "<button class=\"ds-danger\">Actualizar sin parches</button>",
+      "css": ".ds-danger{background:rgba(255,90,78,.10);color:#ff5a4e;font:500 14.5px Geist,sans-serif;height:40px;padding:0 16px;border:1px solid rgba(255,90,78,.45);border-radius:999px;cursor:pointer}.ds-danger:hover{background:rgba(255,90,78,.16)}.ds-danger:focus-visible{outline:2px solid #fff;outline-offset:4px}"
+    },
+    {
+      "name": "Status Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Estado de un trabajo: en curso, terminado, con errores.",
+      "html": "<span class=\"ds-chip\">en curso</span>",
+      "css": ".ds-chip{display:inline-block;background:rgba(204,70,160,.14);color:#cc46a0;border:1px solid rgba(204,70,160,.45);border-radius:999px;padding:4px 11px;font:500 13px Geist,sans-serif}"
+    },
+    {
+      "name": "Switch",
+      "kind": "input",
+      "refersTo": "switch",
+      "description": "Interruptor; se usa en lugar de casillas.",
+      "html": "<label class=\"ds-switch\"><input type=\"checkbox\" checked><span></span>sólo errores</label>",
+      "css": ".ds-switch{display:inline-flex;align-items:center;gap:10px;color:#f7f0f4;font:400 15px Geist,sans-serif;cursor:pointer}.ds-switch input{position:absolute;opacity:0}.ds-switch span{width:40px;height:22px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;transition:background .12s}.ds-switch span:after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#f7f0f4;transition:transform .12s}.ds-switch input:checked+span{background:#f76685}.ds-switch input:checked+span:after{transform:translateX(18px)}.ds-switch input:focus-visible+span{outline:2px solid #fff;outline-offset:4px}"
     },
     {
       "name": "Tab",
       "kind": "nav",
-      "description": "Header tab; selected is lavender-tinted pill.",
-      "html": "<a class=\"ds-tab on\">Inicio</a>",
-      "css": ".ds-tab{padding:8px 13px;border-radius:999px;color:#a39db8;font:500 13.5px Geist,sans-serif}.ds-tab.on{background:rgba(156,140,255,.16);border:1px solid rgba(156,140,255,.4);color:#f3f1fa}"
+      "description": "Pestaña píldora de la cabecera; la activa con fondo tintado.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"on\">Mantenimiento</a><a>Registro</a></nav>",
+      "css": ".ds-tabs{display:flex;gap:6px}.ds-tabs a{color:#ccbfcc;font:500 15px Geist,sans-serif;padding:7px 14px;border-radius:999px;border:1px solid transparent;cursor:pointer}.ds-tabs a:hover{color:#f7f0f4;background:rgba(255,255,255,.08)}.ds-tabs a.on{color:#f7f0f4;background:rgba(247,102,133,.16);border-color:rgba(247,102,133,.4)}"
     },
     {
-      "name": "Step Chip",
-      "kind": "chip",
-      "description": "Install step state.",
-      "html": "<span class=\"ds-step\">Compilar</span>",
-      "css": ".ds-step{padding:5px 11px;border-radius:999px;font:600 13px Geist,sans-serif;color:#f3f1fa;background:rgba(156,140,255,.16);border:1px solid rgba(156,140,255,.4)}"
+      "name": "Glass Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Panel de contenido; nunca uno dentro de otro.",
+      "html": "<div class=\"ds-panel\">Registro del trabajo</div>",
+      "css": ".ds-panel{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);box-shadow:inset 0 1px 0 rgba(255,255,255,.18);border-radius:22px;padding:24px;color:#f7f0f4;font:500 15.5px Geist,sans-serif}"
     }
   ],
   "narrative": {
-    "northStar": "Friendly like the recompiler installer, in VIctory colors",
-    "overview": "Black ground with a violet and a teal glow driven by the port's state; glass panes; pill buttons with one lavender primary per screen; top pill tabs and a centered column.",
+    "northStar": "El atardecer que dice el estado",
+    "overview": "Mismo lenguaje que el instalador del recompilador (amigable, vidrio, píldoras), con los colores propios de VIctory. Sin mascota: una insignia redonda con el icono del estado ocupa su lugar.\n\nFondo negro con la paleta atardecer: océano y violeta arriba a la izquierda, naranja atardecer abajo a la derecha. Su intensidad sigue `App::mood()`: tenue sin juego, más vivo listo para jugar, un brillo magenta recorre la parte superior mientras hay trabajo y ámbar si falló. Encima, paneles de vidrio con el contenido; una sola acción principal por pantalla.",
     "keyCharacteristics": [
-      "State-driven corner glows",
-      "Glass panes with bright top edge",
-      "Lavender primary pill",
-      "Geist + Geist Mono",
-      "Switches, step chips"
+      "Brillos de fondo que reflejan el estado del port.",
+      "Paneles de vidrio con borde superior más claro.",
+      "Una sola píldora coral principal por pantalla.",
+      "Geist para la interfaz, Geist Mono para registros, rutas y cifras de máquina.",
+      "Interruptores en lugar de casillas; pasos de instalación como pastillas."
     ],
     "rules": [
       {
         "name": "The Live Glow Rule",
-        "body": "The glows always reflect App::mood().",
+        "body": "Los brillos siempre reflejan `App::mood()`; nunca son decoración fija.",
         "section": "colors"
       },
       {
-        "name": "One Primary",
-        "body": "One lavender pill per screen.",
-        "section": "components"
+        "name": "The One Coral Rule",
+        "body": "Una sola píldora coral por pantalla. Todo lo demás es vidrio discreto.",
+        "section": "colors"
       },
       {
-        "name": "No-Kicker Rule",
-        "body": "No label above a heading.",
+        "name": "The No-Kicker Rule",
+        "body": "Nada de etiquetas pequeñas encima de un título.",
         "section": "typography"
+      },
+      {
+        "name": "The Mono Means Machine Rule",
+        "body": "Geist Mono solo para lo que escribió una máquina (registros, rutas, commits, tamaños), nunca como adorno.",
+        "section": "typography"
+      },
+      {
+        "name": "The Own Scroll Rule",
+        "body": "Cada zona desplazable tiene su propio identificador: dos columnas nunca comparten posición.",
+        "section": "layout"
+      },
+      {
+        "name": "The Wrap, Don't Overlap Rule",
+        "body": "Una cabecera con acciones a la derecha pasa las acciones a una segunda fila cuando no caben (`widgets::toolbar`); nunca se pisan con el título.",
+        "section": "layout"
+      },
+      {
+        "name": "The No Nested Glass Rule",
+        "body": "Nunca un panel de vidrio dentro de otro.",
+        "section": "elevation"
       }
     ],
     "dos": [
-      "Plain-language states and errors",
-      "Fold technical details"
+      "**Do** explicar estados y errores en palabras simples; los detalles técnicos van plegados.",
+      "**Do** usar enlaces de texto para acciones secundarias («Ajustes de imagen · Partidas»).",
+      "**Do** pasar las acciones de una cabecera a una segunda fila cuando no caben."
     ],
     "donts": [
-      "No mascot",
-      "No nested glass",
-      "No side stripes",
-      "No checkboxes"
+      "**Don't** usar mascota.",
+      "**Don't** anidar paneles de vidrio.",
+      "**Don't** usar franjas de color en un solo lado.",
+      "**Don't** usar casillas de verificación; usa interruptores.",
+      "**Don't** poner más de una píldora coral por pantalla."
     ]
   }
 }
