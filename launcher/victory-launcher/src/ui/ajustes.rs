@@ -294,6 +294,21 @@ impl App {
 
                 ui.add_space(10.0);
                 widgets::section(ui, "Menú Z-ROX", |ui| {
+                    let amd = self
+                        .selected
+                        .as_ref()
+                        .is_some_and(|(kind, _)| *kind == detect::Backend::Amd);
+                    if amd {
+                        ui.label(
+                            RichText::new(
+                                "▲ En AMD, Z-ROX puede cerrar el juego al abrir el menú \
+                                 (fallo de GPU 0x887A0005). Está desactivado por defecto; \
+                                 actívalo solo cuando el mod se actualice.",
+                            )
+                            .size(theme::NOTE)
+                            .color(theme::WARN),
+                        );
+                    }
                     widgets::setting_row(ui, "Activar menú", "inyecta Z-ROX al arrancar el juego", |ui| {
                         if ui.checkbox(&mut self.zrox_enabled, i18n::tr("activado")).changed() {
                             changed = true;

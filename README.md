@@ -89,6 +89,10 @@ instalar o actualizar. El port NVIDIA todavía no tiene este menú.
 
 ### Menú Z-ROX
 
+> **Aviso AMD**: en este port, Z-ROX abre el menú pero puede cerrar el juego
+> con un fallo de GPU `0x887A0005`. Por eso está **desactivado por defecto**.
+> Actívalo solo cuando el mod se actualice para el port AMD.
+
 El lanzador puede inyectar el menú mod externo **Z-ROX** en el juego:
 
 - **Ajustes → Menú Z-ROX → Activar menú**.
