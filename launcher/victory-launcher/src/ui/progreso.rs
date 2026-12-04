@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align, Layout, RichText};
 use launcher_core::{i18n, pipelines};
 
-use crate::theme;
+use crate::{theme, widgets};
 
 const TAIL_PENDING: usize = 256 * 1024;
 
@@ -24,8 +24,8 @@ pub fn run(port_dir: PathBuf, run_pid: u32) -> eframe::Result {
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([520.0, 300.0])
-            .with_min_inner_size([440.0, 260.0])
+            .with_inner_size([540.0, 340.0])
+            .with_min_inner_size([460.0, 320.0])
             .with_resizable(false)
             .with_always_on_top()
             .with_title(i18n::tr("Preparando pipelines")),
@@ -124,61 +124,84 @@ impl ProgressApp {
 
 impl eframe::App for ProgressApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::shot::tick(ctx);
         self.poll(ctx);
 
+        let (mood, fraction) = if self.interrupted {
+            (widgets::Mood::Error, None)
+        } else if self.finished_at.is_some() {
+            (widgets::Mood::Ready, Some(1.0))
+        } else if let Some(progress) = self.progress {
+            let f = progress.fraction() as f32;
+            (widgets::Mood::Busy { progress: f }, Some(f))
+        } else {
+            (widgets::Mood::Busy { progress: 0.0 }, None)
+        };
+        if matches!(mood, widgets::Mood::Busy { .. }) {
+            ctx.request_repaint_after(Duration::from_millis(60));
+        }
+
+        widgets::backdrop(
+            &ctx.layer_painter(egui::LayerId::background()),
+            ctx.screen_rect(),
+            mood,
+            ctx.input(|i| i.time),
+        );
         egui::CentralPanel::default()
-            .frame(
-                egui::Frame::default()
-                    .fill(theme::BG)
-                    .inner_margin(egui::Margin::symmetric(26, 22)),
-            )
+            .frame(egui::Frame::new().inner_margin(egui::Margin::same(18)))
             .show(ctx, |ui| {
+                ui.set_min_height(ui.available_height());
+                widgets::glass(ui, |ui| {
+                ui.set_min_height(ui.available_height());
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(i18n::tr("Preparando pipelines"))
-                            .size(theme::TITLE)
-                            .strong()
-                            .color(theme::TEXT),
+                        theme::strong(i18n::tr("Preparando pipelines"), 22.0).color(theme::TEXT),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if self.progress.is_some() {
-                            let seconds = self
-                                .progress
-                                .map(|progress| progress.seconds)
-                                .unwrap_or(0);
+                        if let Some(progress) = self.progress {
                             ui.label(
-                                RichText::new(format!(
-                                    "{} {}",
-                                    i18n::tr("tiempo"),
-                                    human_duration(seconds)
-                                ))
-                                .size(theme::NOTE)
-                                .color(theme::MUTED),
+                                RichText::new(human_duration(progress.seconds))
+                                    .monospace()
+                                    .size(theme::NOTE)
+                                    .color(theme::DIM),
                             );
                         }
                     });
                 });
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(i18n::tr(
-                        "El juego cerró para preparar los pipelines de la primera partida.",
-                    ))
-                    .size(theme::BODY)
-                    .color(theme::MUTED),
-                );
-                ui.add_space(16.0);
-
-                if self.interrupted {
-                    ui.label(
-                        RichText::new(format!(
-                            "{} {}",
-                            theme::ICON_WARN,
-                            i18n::tr(
-                                "La preparación se interrumpió. Se reanudará en el próximo arranque."
-                            )
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(i18n::tr(
+                            "El juego cerró para preparar los pipelines de la primera partida.",
                         ))
                         .size(theme::BODY)
-                        .color(theme::WARN),
+                        .color(theme::DIM),
+                    )
+                    .wrap(),
+                );
+                ui.add_space(14.0);
+
+                // Cifra grande: el porcentaje, o el estado si no hay cifra.
+                let big = if self.interrupted {
+                    i18n::tr("Interrumpido").to_string()
+                } else if let Some(f) = fraction {
+                    format!("{:.0} %", f * 100.0)
+                } else {
+                    "…".to_string()
+                };
+                ui.label(theme::strong(big, 40.0).color(theme::TEXT));
+                ui.add_space(6.0);
+                widgets::progress_bar(
+                    ui,
+                    fraction.unwrap_or(0.0),
+                    if self.interrupted { theme::WARN } else { theme::ACCENT },
+                );
+                ui.add_space(10.0);
+
+                if self.interrupted {
+                    widgets::notice(
+                        ui,
+                        widgets::Kind::Warn,
+                        i18n::tr("La preparación se interrumpió. Se reanudará en el próximo arranque."),
                     );
                 } else if self.finished_at.is_some() {
                     let done = self
@@ -189,100 +212,68 @@ impl eframe::App for ProgressApp {
                         .progress
                         .map(|progress| progress.total)
                         .unwrap_or(done);
-                    ui.add(
-                        egui::ProgressBar::new(1.0)
-                            .desired_width(ui.available_width())
-                            .show_percentage()
-                            .animate(false),
-                    );
-                    ui.add_space(8.0);
-                    ui.label(
-                        RichText::new(format!(
-                            "{} {}",
-                            theme::ICON_CHECK,
-                            i18n::tr("Listo. Abriendo el juego…"),
-                        ))
-                        .size(theme::BODY)
-                        .color(theme::OK),
-                    );
+                    widgets::notice(ui, widgets::Kind::Ok, i18n::tr("Listo. Abriendo el juego…"));
                     ui.label(
                         RichText::new(i18n::tr_args(
                             "{} de {} pipelines preparados",
                             &[&done, &total],
                         ))
+                        .monospace()
                         .size(theme::NOTE)
-                        .color(theme::MUTED),
+                        .color(theme::FAINT),
                     );
                 } else if let Some(progress) = self.progress {
-                    ui.add(
-                        egui::ProgressBar::new(progress.fraction())
-                            .desired_width(ui.available_width())
-                            .show_percentage()
-                            .animate(true),
-                    );
-                    ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        ui.monospace(
+                        ui.label(
                             RichText::new(format!("{} / {}", progress.done, progress.total))
+                                .monospace()
                                 .size(theme::MONO)
                                 .color(theme::TEXT),
                         );
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let rate = progress.per_second();
-                            if rate > 0.0 {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{:.0} {}",
-                                        rate,
-                                        i18n::tr("pipelines/s")
-                                    ))
-                                    .size(theme::NOTE)
-                                    .color(theme::MUTED),
-                                );
-                            }
-                        });
-                    });
-                    if let Some(eta) = self.eta() {
-                        if eta > 0 {
+                        let rate = progress.per_second();
+                        if rate > 0.0 {
                             ui.label(
-                                RichText::new(i18n::tr_args(
-                                    "Quedan ~{}",
-                                    &[&human_duration(eta)],
-                                ))
-                                .size(theme::NOTE)
-                                .color(theme::MUTED),
+                                RichText::new(format!("· {:.0} {}", rate, i18n::tr("pipelines/s")))
+                                    .monospace()
+                                    .size(theme::MONO)
+                                    .color(theme::FAINT),
                             );
                         }
-                    }
+                        if let Some(eta) = self.eta().filter(|eta| *eta > 0) {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.label(
+                                    RichText::new(i18n::tr_args(
+                                        "Quedan ~{}",
+                                        &[&human_duration(eta)],
+                                    ))
+                                    .size(theme::NOTE)
+                                    .color(theme::DIM),
+                                );
+                            });
+                        }
+                    });
                 } else {
-                    ui.add(egui::ProgressBar::new(0.0).desired_width(ui.available_width()));
-                    ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        ui.spinner();
+                        ui.add(egui::Spinner::new().size(14.0).color(theme::ACCENT_HOVER));
                         ui.label(
-                            RichText::new(i18n::tr(
-                                "Esperando el primer avance del compilador…",
-                            ))
-                            .size(theme::BODY)
-                            .color(theme::MUTED),
+                            RichText::new(i18n::tr("Esperando el primer avance del compilador…"))
+                                .size(theme::BODY)
+                                .color(theme::DIM),
                         );
                     });
                 }
 
-                ui.add_space(14.0);
-                ui.label(
-                    RichText::new(i18n::tr(
-                        "Puedes cerrar esta ventana; la preparación sigue en segundo plano.",
-                    ))
-                    .size(theme::NOTE)
-                    .color(theme::MUTED),
-                );
+                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                    widgets::nota(
+                        ui,
+                        i18n::tr("Puedes cerrar esta ventana; la preparación sigue en segundo plano."),
+                    );
+                });
 
-                if self.finished_at.is_some() {
-                    if let Some(finished) = self.finished_at {
-                        if finished.elapsed() > Duration::from_secs(6) {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
+                });
+                if let Some(finished) = self.finished_at {
+                    if finished.elapsed() > Duration::from_secs(6) {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
             });

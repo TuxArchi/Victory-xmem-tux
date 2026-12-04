@@ -13,29 +13,31 @@ use launcher_core::i18n;
 
 impl App {
     pub(crate) fn screen_mantenimiento(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.heading(i18n::tr("Mantenimiento"));
-        ui.label(
-            RichText::new(i18n::tr("Reparar el port, preparar la caché o actualizar"))
-                .size(theme::NOTE)
-                .color(theme::MUTED),
+        widgets::page_header(
+            ui,
+            i18n::tr("Mantenimiento"),
+            i18n::tr("Reparar el port, preparar la caché o actualizar"),
         );
-        ui.add_space(12.0);
 
+        let height = ui.available_height();
         ui.horizontal_top(|ui| {
-            let left = (ui.available_width() * 0.42).clamp(300.0, 420.0);
+            let left = (ui.available_width() * 0.5).clamp(340.0, 520.0);
             ui.allocate_ui_with_layout(
-                egui::vec2(left, ui.available_height()),
+                egui::vec2(left, height),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
-                    egui::ScrollArea::vertical()
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.actions(ui));
+                    widgets::sheet_frame().show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.set_min_height(ui.available_height());
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| self.actions(ui));
+                    });
                 },
             );
-            ui.add_space(10.0);
+            ui.add_space(14.0);
             ui.allocate_ui_with_layout(
-                egui::vec2(ui.available_width(), ui.available_height()),
+                egui::vec2(ui.available_width(), height),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| self.log_panel(ui),
             );
@@ -44,271 +46,273 @@ impl App {
 
     fn actions(&mut self, ui: &mut egui::Ui) {
         let busy = self.busy();
+        let installed = self.installed();
 
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new(i18n::tr("Instalar / reparar")).strong());
-            widgets::nota(
-                ui,
-                "Clona el port si falta y compila el backend de la GPU, vkd3d y victory.exe.",
-            );
-            ui.add_space(6.0);
-            ui.add_enabled_ui(!busy, |ui| {
-                if widgets::primary(ui, i18n::tr("Instalar / reparar")).clicked() {
-                    self.install();
-                }
-            });
-        });
+        widgets::action_row(
+            ui,
+            i18n::tr("Instalar / reparar"),
+            i18n::tr(
+                "Descarga el port si falta y compila el backend de tu GPU, vkd3d y victory.exe.",
+            ),
+            |ui| {
+                ui.add_enabled_ui(!busy, |ui| {
+                    if widgets::primary(ui, i18n::tr("Instalar / reparar")).clicked() {
+                        self.install();
+                    }
+                });
+            },
+        );
 
         if !self.missing.is_empty() {
-            ui.add_space(8.0);
-            widgets::card(ui, |ui| {
-                ui.label(RichText::new(i18n::tr("Dependencias")).strong());
-                let names: Vec<&str> = self.missing.iter().map(|t| t.cmd).collect();
-                widgets::nota(ui, &format!("Faltan: {}", names.join(", ")));
-                ui.add_space(6.0);
+            widgets::hairline(ui);
+            let names: Vec<&str> = self.missing.iter().map(|t| t.cmd).collect();
+            let note = format!(
+                "Faltan: {}. Se instalan con pacman (pide tu contraseña).",
+                names.join(", ")
+            );
+            widgets::action_row(ui, i18n::tr("Dependencias"), &note, |ui| {
                 ui.add_enabled_ui(!busy, |ui| {
-                    if widgets::primary(ui, i18n::tr("Instalar dependencias")).clicked() {
+                    if widgets::secondary(ui, i18n::tr("Instalar dependencias")).clicked() {
                         self.enqueue(&[Step::Deps]);
                     }
                 });
             });
         }
 
-        ui.add_space(8.0);
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new(i18n::tr("Caché de shaders y pipelines")).strong());
-            widgets::nota(
-                ui,
-                "La primera vez tarda ~15-20 min y ocupa ~9 GB. Sin caché, el juego compila mientras juega.",
-            );
-            ui.add_space(6.0);
-            ui.add_enabled_ui(!busy && self.installed(), |ui| {
-                if widgets::primary(ui, i18n::tr("Preparar caché")).clicked() {
-                    self.enqueue(&[Step::Prepare]);
-                }
-            });
-        });
-
-        if self.port_dir.join("tools/doctor.sh").is_file() {
-            ui.add_space(8.0);
-            widgets::card(ui, |ui| {
-                ui.label(RichText::new("Diagnóstico del port").strong());
-                widgets::nota(
-                    ui,
-                    "Comprueba driver, módulos, ReBAR, Vulkan y memoria para el backend elegido.",
-                );
-                ui.add_space(6.0);
-                ui.add_enabled_ui(!busy && self.installed(), |ui| {
-                    if widgets::primary(ui, "Ejecutar doctor").clicked() {
-                        let job = crate::job::Job::spawn(
-                            &self.port_dir,
-                            "./run.sh",
-                            &["doctor".to_string()],
-                            &[],
-                            "doctor del port",
-                        );
-                        self.start_job(job, "diagnóstico del port");
+        widgets::hairline(ui);
+        widgets::action_row(
+            ui,
+            i18n::tr("Caché de shaders y pipelines"),
+            i18n::tr("La primera vez tarda 15–20 min y ocupa ~9 GB. Sin caché, el juego compila mientras juegas y da tirones."),
+            |ui| {
+                ui.add_enabled_ui(!busy && installed, |ui| {
+                    if widgets::secondary(ui, i18n::tr("Preparar caché")).clicked() {
+                        self.enqueue(&[Step::Prepare]);
                     }
                 });
-            });
-        }
+            },
+        );
 
-        ui.add_space(8.0);
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new("Repos oficiales").strong());
-            widgets::nota(
-                ui,
-                "Comprueba si AMD/NVIDIA tienen commits nuevos; no cambia el port.",
-            );
-            ui.add_space(6.0);
-            ui.add_enabled_ui(!busy && self.installed(), |ui| {
-                if widgets::primary(ui, "Comprobar").clicked() {
-                    match launcher_core::check::script_path(&self.port_dir) {
-                        Ok(path) => {
-                            let job = crate::job::Job::spawn(
-                                &self.port_dir,
-                                "bash",
-                                &[path.to_string_lossy().to_string()],
-                                &[],
-                                "repos oficiales",
-                            );
-                            self.start_job(job, "comprobando repos oficiales");
-                        }
-                        Err(err) => {
-                            self.say(format!("no pude preparar la comprobación: {err}"), true)
-                        }
-                    }
-                }
-            });
-        });
-
-        ui.add_space(8.0);
+        widgets::hairline(ui);
         let fsr4 = self
             .port_dir
             .join("deps/fsr4/amd_fidelityfx_upscaler_dx12.dll")
             .is_file();
-        widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(i18n::tr("FSR 4")).strong());
-                widgets::chip(
-                    ui,
-                    if fsr4 {
-                        widgets::Kind::Ok
-                    } else {
-                        widgets::Kind::Warn
-                    },
-                    if fsr4 { "instalado" } else { "no instalado" },
-                );
-            });
-            widgets::nota(
-                ui,
-                "Escala la imagen y añade generación de fotogramas. Necesita amdxc64.dll de Proton.",
-            );
-            ui.add_space(6.0);
-            ui.add_enabled_ui(!busy && self.installed(), |ui| {
-                if widgets::primary(
-                    ui,
-                    if fsr4 {
-                        "Reinstalar FSR 4"
-                    } else {
-                        "Instalar FSR 4"
-                    },
+        widgets::action_row(
+            ui,
+            i18n::tr("FSR 4"),
+            if fsr4 {
+                i18n::tr("Instalado. Escala la imagen y añade generación de fotogramas.")
+            } else {
+                i18n::tr("No instalado. Escala la imagen y añade generación de fotogramas; necesita amdxc64.dll de Proton.")
+            },
+            |ui| {
+                ui.add_enabled_ui(!busy && installed, |ui| {
+                    if widgets::secondary(
+                        ui,
+                        if fsr4 {
+                            i18n::tr("Reinstalar")
+                        } else {
+                            i18n::tr("Instalar FSR 4")
+                        },
+                    )
+                    .clicked()
+                    {
+                        self.install_fsr4();
+                    }
+                });
+            },
+        );
+
+        widgets::hairline(ui);
+        let update_note = if let Some(info) = &self.update {
+            if info.commits.is_empty() {
+                format!("Al día ({}).", info.current)
+            } else {
+                format!(
+                    "{} commits nuevos ({} → {}). {}",
+                    info.commits.len(),
+                    info.current,
+                    info.target,
+                    info.plan.summary()
                 )
-                .clicked()
-                {
-                    self.install_fsr4();
+            }
+        } else if self.update_rx.is_some() {
+            i18n::tr("Buscando cambios en el repositorio oficial…").to_string()
+        } else {
+            i18n::tr("Comprueba si hay cambios en el repositorio oficial.").to_string()
+        };
+        let has_update = self.update.as_ref().is_some_and(|i| !i.commits.is_empty());
+        widgets::action_row(ui, i18n::tr("Actualizaciones"), &update_note, |ui| {
+            ui.add_enabled_ui(!busy && has_update, |ui| {
+                if widgets::secondary(ui, i18n::tr("Actualizar")).clicked() {
+                    self.apply_update();
+                }
+            });
+            ui.add_enabled_ui(!busy && installed && self.update_rx.is_none(), |ui| {
+                if widgets::secondary(ui, i18n::tr("Buscar")).clicked() {
+                    self.update = None;
+                    self.update_error = None;
+                    self.check_updates();
                 }
             });
         });
-
-        ui.add_space(8.0);
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new(i18n::tr("Actualizaciones")).strong());
+        let patch_failed = self
+            .update_error
+            .as_deref()
+            .is_some_and(|err| err.contains("parche"));
+        if let Some(err) = self.update_error.clone() {
+            widgets::notice(ui, widgets::Kind::Warn, &err);
+            ui.add_space(6.0);
+        }
+        if patch_failed {
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(!busy && has_update, |ui| {
+                    if widgets::danger(ui, i18n::tr("Actualizar sin parches")).clicked() {
+                        self.apply_update_without_patches();
+                    }
+                });
+            });
             widgets::nota(
                 ui,
-                "El port se actualiza desde el repositorio oficial clonado; usa Repos oficiales para comprobar AMD/NVIDIA.",
+                i18n::tr("Deja el port al día sin los parches del lanzador. Úsalo solo para desbloquearte hasta que salga un lanzador con el parche revisado."),
             );
-            if let Some(err) = &self.update_error {
-                ui.label(RichText::new(err).size(theme::NOTE).color(theme::WARN));
-            }
-            if let Some(info) = &self.update {
-                if info.commits.is_empty() {
-                    widgets::nota(ui, &format!("Al día ({}).", info.current));
-                } else {
-                    widgets::nota(
-                        ui,
-                        &format!(
-                            "{} commits nuevos ({} → {}). {}",
-                            info.commits.len(),
-                            info.current,
-                            info.target,
-                            info.plan.summary()
-                        ),
-                    );
-                }
-            } else {
-                widgets::nota(
-                    ui,
-                    i18n::tr("Comprueba si hay cambios en el repositorio oficial."),
-                );
-            }
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(!busy && self.installed(), |ui| {
-                    if ui.button(i18n::tr("Buscar")).clicked() {
-                        self.update = None;
-                        self.update_error = None;
-                        self.check_updates();
+            ui.add_space(8.0);
+        }
+
+        widgets::hairline(ui);
+        widgets::action_row(
+            ui,
+            i18n::tr("Repos oficiales"),
+            i18n::tr("Mira si los ports de AMD y NVIDIA tienen commits nuevos; no cambia nada."),
+            |ui| {
+                ui.add_enabled_ui(!busy && installed, |ui| {
+                    if widgets::secondary(ui, i18n::tr("Comprobar")).clicked() {
+                        match launcher_core::check::script_path(&self.port_dir) {
+                            Ok(path) => {
+                                let job = crate::job::Job::spawn(
+                                    &self.port_dir,
+                                    "bash",
+                                    &[path.to_string_lossy().to_string()],
+                                    &[],
+                                    "repos oficiales",
+                                );
+                                self.steps_total = 0;
+                                self.start_job(job, "comprobando repos oficiales");
+                            }
+                            Err(err) => {
+                                self.say(format!("no pude preparar la comprobación: {err}"), true)
+                            }
+                        }
                     }
                 });
-                let has_update = self.update.as_ref().is_some_and(|i| !i.commits.is_empty());
-                ui.add_enabled_ui(!busy && has_update, |ui| {
-                    if widgets::primary(ui, i18n::tr("Actualizar")).clicked() {
-                        self.apply_update();
-                    }
-                });
-                let patch_failed = self
-                    .update_error
-                    .as_deref()
-                    .is_some_and(|err| err.contains("parche"));
-                if patch_failed {
-                    ui.add_enabled_ui(!busy && has_update, |ui| {
-                        if ui.button("Actualizar sin parches").clicked() {
-                            self.apply_update_without_patches();
+            },
+        );
+
+        if self.port_dir.join("tools/doctor.sh").is_file() {
+            widgets::hairline(ui);
+            widgets::action_row(
+                ui,
+                i18n::tr("Diagnóstico del port"),
+                i18n::tr(
+                    "Comprueba driver, módulos, ReBAR, Vulkan y memoria para el backend elegido.",
+                ),
+                |ui| {
+                    ui.add_enabled_ui(!busy && installed, |ui| {
+                        if widgets::secondary(ui, i18n::tr("Ejecutar")).clicked() {
+                            let job = crate::job::Job::spawn(
+                                &self.port_dir,
+                                "./run.sh",
+                                &["doctor".to_string()],
+                                &[],
+                                "doctor del port",
+                            );
+                            self.steps_total = 0;
+                            self.start_job(job, "diagnóstico del port");
                         }
                     });
-                }
-            });
-            if self
-                .update_error
-                .as_deref()
-                .is_some_and(|err| err.contains("parche"))
-            {
-                widgets::nota(
-                    ui,
-                    "Actualizar sin parches deja el port al día, pero sin el fix de Series S. \
-                     Sirve para desbloquearte hasta que salga un launcher con el parche revisado.",
-                );
-            }
-        });
+                },
+            );
+        }
     }
 
     fn log_panel(&mut self, ui: &mut egui::Ui) {
-        widgets::card(ui, |ui| {
+        widgets::sheet_frame().show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.set_min_height(ui.available_height());
             ui.horizontal(|ui| {
                 match &self.job {
                     Some(job) => {
-                        ui.label(RichText::new(&job.title).strong());
+                        ui.label(theme::mid(&job.title, theme::BODY + 0.5));
                         if job.is_running() {
-                            widgets::chip(ui, widgets::Kind::Info, "en curso");
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if ui.button(i18n::tr("Cancelar")).clicked() {
-                                        job.cancel();
-                                    }
-                                },
-                            );
+                            widgets::chip(ui, widgets::Kind::Active, i18n::tr("en curso"));
                         } else {
                             match job.finished_ok() {
-                                Some(true) => widgets::chip(ui, widgets::Kind::Ok, "terminado"),
+                                Some(true) => {
+                                    widgets::chip(ui, widgets::Kind::Ok, i18n::tr("terminado"))
+                                }
                                 Some(false) => {
-                                    widgets::chip(ui, widgets::Kind::Fail, "con errores")
+                                    widgets::chip(ui, widgets::Kind::Fail, i18n::tr("con errores"))
                                 }
                                 None => {}
                             }
                         }
                     }
                     None => {
-                        ui.label(RichText::new(i18n::tr("Registro del trabajo")).strong());
+                        ui.label(theme::mid(
+                            i18n::tr("Registro del trabajo"),
+                            theme::BODY + 0.5,
+                        ));
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(i18n::tr("Copiar")).clicked() {
-                        if let Some(job) = &self.job {
+                    if let Some(job) = &self.job {
+                        if widgets::secondary(
+                            ui,
+                            &format!("{}  {}", theme::ICON_COPY, i18n::tr("Copiar")),
+                        )
+                        .clicked()
+                        {
                             ui.ctx().copy_text(job.tail(4000).join("\n"));
+                        }
+                        if job.is_running()
+                            && widgets::secondary(
+                                ui,
+                                &format!("{}  {}", theme::ICON_STOP, i18n::tr("Cancelar")),
+                            )
+                            .clicked()
+                        {
+                            job.cancel();
                         }
                     }
                 });
             });
-            ui.separator();
+            ui.add_space(6.0);
+            widgets::hairline(ui);
+            ui.add_space(6.0);
 
-            let lines = self
-                .job
-                .as_ref()
-                .map(|j| j.tail(800))
-                .unwrap_or_else(|| vec![String::new()]);
-            let empty = self.job.is_none();
-            egui::ScrollArea::vertical()
+            let Some(job) = &self.job else {
+                ui.add_space(12.0);
+                widgets::nota(ui, i18n::tr("Aquí aparecerá lo que haga cada trabajo."));
+                return;
+            };
+            let lines = job.tail(800);
+            let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + 2.0;
+            egui::ScrollArea::both()
                 .stick_to_bottom(true)
                 .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    if empty {
-                        widgets::nota(ui, i18n::tr("Aquí aparecerá lo que haga cada trabajo."));
-                    } else {
-                        for line in lines {
-                            ui.monospace(line);
-                        }
+                .show_rows(ui, row_h, lines.len(), |ui, range| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for line in &lines[range] {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(line)
+                                    .monospace()
+                                    .size(theme::MONO)
+                                    .color(theme::DIM),
+                            )
+                            .extend(),
+                        );
                     }
                 });
         });
@@ -328,6 +332,7 @@ impl App {
             Ok(job) => {
                 self.job = Some(job);
                 self.job_reported = false;
+                self.steps_total = 0;
                 self.say("instalando FSR 4 (necesita amdxc64.dll de Proton)", false);
             }
             Err(err) => self.say(format!("no pude instalar FSR 4: {err}"), true),
@@ -380,6 +385,7 @@ impl App {
             Ok(job) => {
                 self.job = Some(job);
                 self.job_reported = false;
+                self.steps_total = 0;
                 self.say("actualizando el port desde GitHub", false);
             }
             Err(err) => self.say(format!("no pude actualizar: {err}"), true),
