@@ -461,4 +461,13 @@ const EN: &[(&str, &str)] = &[
         "si el juego cierra para preparar pipelines, se abrirá una ventana con el progreso",
         "if the game closes to prepare pipelines, a progress window will open",
     ),
+    // interfaz Aurora (textos que faltaban)
+    ("Abrir Mantenimiento", "Open Maintenance"),
+    ("Ajustes de imagen", "Image settings"),
+    ("Copiar registro", "Copy log"),
+    ("Detalles técnicos", "Technical details"),
+    ("Instalando el port", "Installing the port"),
+    ("Reintentar", "Retry"),
+    ("Tiempo:", "Time:"),
+    ("Tu equipo", "Your PC"),
 ];

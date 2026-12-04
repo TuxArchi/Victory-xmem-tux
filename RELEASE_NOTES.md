@@ -1,55 +1,56 @@
-# v0.7.6
+# v0.8.0
 
-Revisión final del launcher para el menú mod, con el aviso de incompatibilidad
-en AMD.
+Nueva interfaz del lanzador, pensada para jugadores que no quieren tocar una
+terminal: un solo botón por pantalla, el estado del port siempre visible y los
+detalles técnicos escondidos pero a un clic.
 
-## Lo que ya estaba corregido
+## Lo nuevo
 
-- **v0.7.5**: `zrox.toml` se escribe en la carpeta del juego, no junto a
-  `victory.exe`.
-- **v0.7.4**: botón **Inyectar ahora** para reinyectar sin reiniciar.
-- **v0.7.3**: el menú del juego con una tecla simple ya no se abre con
-  `Ctrl/Shift/Alt`; `K` y `Ctrl+K` dejan de chocar.
-- **v0.7.2**: captura de tecla/combinación para Z-ROX.
-- **v0.7.1**: cualquier tecla para el menú del juego y guardado al cerrarlo.
+- **Fondo Aurora**: negro con brillos que reflejan el estado del port. Tenue
+  sin juego, más vivo cuando está listo, magenta mientras instala o prepara la
+  caché y ámbar si algo falla.
+- **Navegación por pestañas píldora** en la cabecera, en lugar de la barra
+  lateral. El contenido va en una columna centrada de paneles de vidrio.
+- **Inicio**: insignia de estado, frase en lenguaje llano y un botón grande
+  «Jugar» o «Instalar».
+  - Mientras instala: porcentaje, «Paso N de M», tiempo transcurrido y los
+    pasos como pastillas.
+  - Si falla: panel rojo con la causa y «Reintentar».
+  - «Detalles técnicos» plegado con el registro y «Copiar registro».
+- **Controles**: interruptores en lugar de casillas y una sola acción principal
+  (coral) por pantalla.
+- **Registro**: búsqueda, filtro de errores, copia y pintado virtualizado; ya
+  no muestra códigos de color ANSI.
+- **Tipografía e iconos**: Geist (OFL, incluida con su licencia) y Remix Icon.
+- **Inglés**: se completan las cadenas de la interfaz nueva.
 
-## Lo nuevo en v0.7.6
+## Arreglos
 
-- Aviso visible en **Ajustes → Menú Z-ROX** cuando el backend es AMD:
-  Z-ROX puede cerrar el juego al abrir el menú con el fallo de GPU
-  `0x887A0005`.
-- **Z-ROX sigue desactivado por defecto**. El aviso no impide activarlo, pero
-  deja claro que es un problema del mod en este port, no de la tecla ni del
-  lanzador.
+- Los ajustes se guardan con un retardo de 450 ms en vez de reescribir
+  `run.conf` en cada cuadro. Si cierras la ventana antes de que venza el
+  retardo, se guardan al salir.
+- El registro se pinta solo con las filas visibles, así que un `last.log`
+  grande ya no bloquea la interfaz.
+- «Restaurar valores» pide una segunda pulsación para confirmar.
+- El nombre de la GPU ya no sale cortado (por ejemplo, «RX 9070»).
 
-## Qué no puede arreglar el launcher
+## Qué no cambia
 
-`zrox.log` confirma que el menú **sí abrió**:
-
-```
-config: embedded 307 bytes, zrox.toml read
-action `menu` on L
-menu: on screen
-menu: shown
-```
-
-Y justo después el juego terminó con el fallo de GPU del crash log
-(`0x887A0005`). Eso ocurre dentro del mod/capa gráfica; el lanzador no puede
-cambiarlo. Hasta que Z-ROX se actualice para el port AMD, activarlo vuelve a
-tumbar la partida.
-
-## Estado dejado
-
-- Juego abierto y estable sin Z-ROX.
-- Para el próximo arranque: **Series X**, **FSR 4 off**, **Z-ROX off**, perfil
-  bajo y 30 fps.
-- El launcher no inyecta Z-ROX con esa configuración.
+- La instalación, las dependencias, la compilación, la preparación de caché,
+  las actualizaciones y los parches del port siguen usando el mismo código.
+- `launcher-core` solo añade cadenas de traducción; no cambia la lógica.
+- No hay dependencias nuevas. Se mantienen los backends AMD/NVIDIA, Z-ROX y la
+  ventana de progreso de pipelines.
 
 ## Verificación
 
-- `cargo test` del launcher.
-- `zrox.log` con la lectura del archivo y la tecla L.
-- Crash log `0x887A0005` documentado.
+- `cargo test`: 56 pruebas correctas (42 de `launcher-core`, 4 de parches, 1 de
+  actualizador y 9 del lanzador).
+- `cargo build --release` y AppImage generado y abierto con `--version`.
+- Capturas de las cinco pantallas (Inicio, Partidas, Mantenimiento, Registro y
+  Ajustes) en español e inglés, abriendo y cerrando la ventana real.
+- Las tarjetas de «instalando» y «falló» se revisaron en el entorno simulado
+  del PR; falta verlas con una instalación real.
 
 ```sh
 sha256sum -c SHA256SUMS

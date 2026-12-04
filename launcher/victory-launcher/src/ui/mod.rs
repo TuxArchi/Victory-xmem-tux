@@ -1074,6 +1074,14 @@ fn detect_game(port_dir: &Path) -> Option<PathBuf> {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // El guardado es diferido: si se cierra la ventana antes de que venza,
+        // aplica ahora los ajustes pendientes en vez de perderlos.
+        if self.save_due.take().is_some() {
+            self.save();
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         crate::shot::tick(ctx);
         self.poll_updates();
