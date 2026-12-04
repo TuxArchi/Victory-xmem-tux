@@ -727,11 +727,11 @@ impl App {
         } else {
             key.to_string()
         };
-        if let Err(err) = launcher_core::zrox::write_config(&self.port_dir, true, &key) {
+        let game = self.game.clone().unwrap_or_else(|| self.port_dir.clone());
+        if let Err(err) = launcher_core::zrox::write_config(&game, true, &key) {
             self.say(format!("Z-ROX: {err}"), true);
             return;
         }
-        let game = self.game.clone().unwrap_or_else(|| self.port_dir.clone());
         match launcher_core::zrox::spawn(&self.port_dir, &game, &exe) {
             Ok(log) => self.say(
                 format!("Z-ROX inyectándose · menú: {key} · log: {}", log.display()),

@@ -104,7 +104,8 @@ La inyección es solo en memoria: si el juego se reinicia, Z-ROX desaparece y ha
 que pulsar **Inyectar ahora** otra vez.
 
 El mod se ejecuta con el mismo Wine/Proton y el mismo prefijo que el port. La
-configuración se escribe en `zrox.toml` junto a `victory.exe` y se aplica al
+configuración se escribe en `zrox.toml` en la carpeta del juego (junto a
+`game_scarlett_master.exe`) y se aplica al
 próximo arranque. Si el juego ya está abierto, Z-ROX espera a que aparezca.
 
 ### GPU no probadas

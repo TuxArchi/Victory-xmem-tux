@@ -2,8 +2,8 @@
 //!
 //! Z-ROX es un `.exe` de Windows que se inyecta en el proceso del juego. En
 //! Linux se ejecuta con el mismo Wine/Proton y el mismo `WINEPREFIX` que usa el
-//! port. La configuración (`zrox.toml`) se lee desde la carpeta de
-//! `victory.exe`, no desde la del dump:
+//! port. La configuración (`zrox.toml`) se lee desde la carpeta del dump, junto
+//! a `game_scarlett_master.exe` (no junto a `victory.exe`):
 //!
 //! ```toml
 //! [zrox]
@@ -121,20 +121,15 @@ fn extract_from_zip(source: &Path) -> Result<Vec<u8>, String> {
     Ok(output.stdout)
 }
 
-/// `zrox.toml` que lee el mod: junto al `victory.exe` que ejecuta el port.
-pub fn config_path(port_dir: &Path) -> Result<PathBuf, String> {
-    for build in ["release", "diag"] {
-        let exe = port_dir.join(format!("target/x86_64-pc-windows-msvc/{build}/victory.exe"));
-        if exe.is_file() {
-            return Ok(exe.parent().unwrap_or(port_dir).join("zrox.toml"));
-        }
-    }
-    Err("no encuentro victory.exe; compila el port antes de configurar Z-ROX".to_string())
+/// `zrox.toml` que lee el mod: en la carpeta del juego, junto a
+/// `game_scarlett_master.exe`.
+pub fn config_path(game_dir: &Path) -> PathBuf {
+    game_dir.join("zrox.toml")
 }
 
 /// Escribe `[zrox] enabled` y `[keys] menu` conservando el resto del archivo.
-pub fn write_config(port_dir: &Path, enabled: bool, key: &str) -> Result<PathBuf, String> {
-    let path = config_path(port_dir)?;
+pub fn write_config(game_dir: &Path, enabled: bool, key: &str) -> Result<PathBuf, String> {
+    let path = config_path(game_dir);
     let existing = std::fs::read_to_string(&path).unwrap_or_default();
     let mut lines: Vec<String> = existing.lines().map(str::to_string).collect();
     set_in_section(
@@ -305,10 +300,8 @@ mod tests {
     fn writes_and_preserves_other_settings() {
         let dir = std::env::temp_dir().join(format!("victory-zrox-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let release = dir.join("target/x86_64-pc-windows-msvc/release");
-        std::fs::create_dir_all(&release).unwrap();
-        std::fs::write(release.join("victory.exe"), b"x").unwrap();
-        let path = release.join("zrox.toml");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("zrox.toml");
         std::fs::write(
             &path,
             "[zrox]\nlog_file = true\n\n[keys]\nspawn_vehicle = \"F5\"\nmenu = \"F4\"\n",
@@ -334,9 +327,7 @@ mod tests {
     fn adds_missing_sections() {
         let dir = std::env::temp_dir().join(format!("victory-zrox-new-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let release = dir.join("target/x86_64-pc-windows-msvc/release");
-        std::fs::create_dir_all(&release).unwrap();
-        std::fs::write(release.join("victory.exe"), b"x").unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
         let path = write_config(&dir, true, "Ctrl+F4").unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("[zrox]"), "{text}");
