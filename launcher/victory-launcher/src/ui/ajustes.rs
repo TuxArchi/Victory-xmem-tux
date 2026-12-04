@@ -397,6 +397,41 @@ impl App {
                             .color(theme::WARN),
                         );
                     }
+                    widgets::setting_row(
+                        ui,
+                        "Inyectar en el juego",
+                        "sin reiniciar la partida",
+                        |ui| {
+                            let running = launcher_core::zrox::game_running();
+                            let found = launcher_core::zrox::exe_path(&self.port_dir).is_some();
+                            let enabled = self.zrox_enabled && running && found;
+                            if ui
+                                .add_enabled(enabled, egui::Button::new("Inyectar ahora"))
+                                .clicked()
+                            {
+                                self.start_zrox();
+                            }
+                            if !running {
+                                ui.label(
+                                    RichText::new("abre el juego primero")
+                                        .size(theme::NOTE)
+                                        .color(theme::MUTED),
+                                );
+                            } else if !found {
+                                ui.label(
+                                    RichText::new("importa Z-ROX.exe primero")
+                                        .size(theme::NOTE)
+                                        .color(theme::WARN),
+                                );
+                            } else if !self.zrox_enabled {
+                                ui.label(
+                                    RichText::new("activa el menú primero")
+                                        .size(theme::NOTE)
+                                        .color(theme::MUTED),
+                                );
+                            }
+                        },
+                    );
                     ui.label(
                         RichText::new(
                             "Se aplica al próximo arranque. Para quitarlo de una partida abierta, \

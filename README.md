@@ -96,6 +96,12 @@ El lanzador puede inyectar el menú mod externo **Z-ROX** en el juego:
   capturar una tecla o combinación (`K`, `Ctrl+K`, `Shift+F5`…).
 - **Z-ROX.exe**: importa el `.exe` o el zip del mod. El lanzador no incluye ni
   redistribuye Z-ROX; usa tu propia copia.
+- **Inyectar ahora**: vuelve a inyectar Z-ROX en el juego que ya está abierto,
+  sin reiniciar la partida. Útil después de un reinicio del juego o al cambiar
+  la tecla.
+
+La inyección es solo en memoria: si el juego se reinicia, Z-ROX desaparece y hay
+que pulsar **Inyectar ahora** otra vez.
 
 El mod se ejecuta con el mismo Wine/Proton y el mismo prefijo que el port. La
 configuración se escribe en `zrox.toml` junto a `victory.exe` y se aplica al

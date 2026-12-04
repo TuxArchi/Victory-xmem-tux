@@ -710,7 +710,7 @@ impl App {
     }
 
     /// Configura y lanza Z-ROX con el Wine del port, si está activado.
-    fn start_zrox(&mut self) {
+    pub(crate) fn start_zrox(&mut self) {
         if !self.zrox_enabled {
             return;
         }
@@ -734,10 +734,7 @@ impl App {
         let game = self.game.clone().unwrap_or_else(|| self.port_dir.clone());
         match launcher_core::zrox::spawn(&self.port_dir, &game, &exe) {
             Ok(log) => self.say(
-                format!(
-                    "Z-ROX se inyectará al abrir el juego · menú: {key} · log: {}",
-                    log.display()
-                ),
+                format!("Z-ROX inyectándose · menú: {key} · log: {}", log.display()),
                 false,
             ),
             Err(err) => self.say(format!("Z-ROX: {err}"), true),

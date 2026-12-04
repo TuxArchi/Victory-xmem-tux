@@ -212,6 +212,30 @@ pub fn key_warning(key: &str) -> Option<&'static str> {
         .then_some("F5–F12 ya son atajos del trainer; elige otra tecla para el menú")
 }
 
+/// `true` si hay un proceso `victory.exe run` en marcha.
+pub fn game_running() -> bool {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let Ok(cmdline) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&cmdline);
+        if text.contains("victory.exe") && text.contains("run") {
+            return true;
+        }
+    }
+    false
+}
+
 /// Lanza Z-ROX con el Wine y el prefijo del port; espera al juego y se inyecta.
 ///
 /// Devuelve el log del inyector. El proceso va en su propia sesión y con
