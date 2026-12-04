@@ -1,33 +1,50 @@
-# v0.7.2
+# v0.7.3
 
-Captura de tecla también para el menú de Z-ROX.
+Corrige la colisión entre la tecla del menú del juego y los atajos de Z-ROX.
 
-## Menú Z-ROX
+## Qué pasaba
 
-- El campo de tecla de Z-ROX tiene ahora el mismo botón **Grabar** que el menú
-  del juego.
-- Al pulsarlo, la siguiente tecla o combinación queda capturada:
-  - letras y números: `K`, `7`
-  - funciones: `F1`–`F12`
-  - `Espacio`, `Tab`, `Retroceso`, `Enter`, `Esc`, `Inicio`, `Fin`, `RePág`,
-    `AvPág`, `Insert`, `Supr`, flechas
-  - `,`, `-`, `.`
-  - combinaciones con `Ctrl`, `Shift` o `Alt`: `Ctrl+K`, `Shift+F5`…
-- `Esc` cancela la captura; el botón `F4` vuelve al valor por defecto.
-- Se mantiene el aviso si eliges una tecla que ya usa el trainer (`F5`–`F12`).
+El menú del port usaba `K` y se abría también con `Ctrl+K`, porque consultaba la
+tecla sin mirar los modificadores. Así `Ctrl+K` abría los ajustes gráficos en
+vez de (o encima de) el menú de Z-ROX.
 
-La captura también funciona escribiendo el nombre a mano en el campo, como
-antes.
+## Corrección
 
-## Menú del juego
+El parche del port añade `menu-key-modifiers.patch`:
 
-Sin cambios respecto a v0.7.1: cualquier tecla soportada, guardado al cerrar y
-`VICTORY_MENU_KEY`.
+- Una tecla simple del menú del juego ya no se dispara si `Ctrl`, `Shift` o
+  `Alt` están pulsados.
+- `K` sigue abriendo los ajustes gráficos.
+- `Ctrl+K` queda libre para Z-ROX.
+
+Con eso la configuración actual (`VICTORY_MENU_KEY=K`, Z-ROX `Ctrl+K`) funciona:
+`K` abre gráficos y `Ctrl+K` abre Z-ROX.
+
+## Actualizar
+
+El código del port ya está parcheado en esta instalación, pero el
+`victory.exe` que está corriendo es el anterior. Hay que salir del juego y
+ejecutar **Instalar / reparar** (o **Actualizar**) para recompilarlo.
+
+Si después de eso `Ctrl+K` siguiera sin abrir Z-ROX, cambia la tecla de Z-ROX a
+`F4`; es la tecla por defecto del mod y no colisiona con `K`.
+
+## Parches
+
+La línea AMD aplica ahora dos parches en orden:
+
+1. `menu-key-and-save.patch`: tecla configurable, guardado al cerrar.
+2. `menu-key-modifiers.patch`: una tecla simple ignora `Ctrl/Shift/Alt`.
+
+La CI aplica los parches de forma acumulativa contra el `main` oficial.
+
+PR upstream actualizado: <https://github.com/lobomfz/VIctory-xmem/pull/389>
 
 ## Verificación
 
-- `cargo test` del launcher, con pruebas de captura y combinaciones.
-- UI revisada en Ajustes.
+- `cargo test` del launcher.
+- `cargo check` del port con los dos parches.
+- La CI comprueba los dos parches en orden.
 
 ```sh
 sha256sum -c SHA256SUMS

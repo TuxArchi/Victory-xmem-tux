@@ -36,11 +36,12 @@ jobs:
           shopt -s nullglob
           for p in launcher/patches/${{ matrix.dir }}/*.patch; do
             echo "== $p"
-            if git -C /tmp/port apply --check "$GITHUB_WORKSPACE/$p"; then
+            if git -C /tmp/port apply "$GITHUB_WORKSPACE/$p"; then
               echo "OK"
             else
               echo "::error file=$p::el parche ${{ matrix.name }} ya no aplica contra el oficial"
               status=1
+              break
             fi
           done
           exit $status

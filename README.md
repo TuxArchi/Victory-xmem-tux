@@ -28,8 +28,11 @@ si conviene rehacer la caché de pipelines o si hay que recompilar.
 
 Solo se mantiene lo que todavía no está upstream:
 
-- **AMD**: `menu-key-and-save.patch` — tecla configurable para el menú del
-  juego (`VICTORY_MENU_KEY`) y guardado al cerrarlo.
+- **AMD**: dos parches:
+  - `menu-key-and-save.patch`: tecla configurable para el menú del juego
+    (`VICTORY_MENU_KEY`) y guardado al cerrarlo.
+  - `menu-key-modifiers.patch`: una tecla simple no se dispara con
+    `Ctrl/Shift/Alt`, para no pisar atajos como `Ctrl+K`.
 
 Los cambios anteriores de Series S (AMD y NVIDIA) ya están en los `main`
 oficiales.
@@ -77,6 +80,9 @@ pueden usar.
 La tecla se guarda en `VICTORY_MENU_KEY` y se aplica al próximo arranque. Al
 cerrar el menú con esa tecla o `Esc`, los cambios se guardan solos; ya no hace
 falta `F10` para guardar. `F10` sigue guardando y reiniciando para aplicarlos.
+
+Una tecla simple no se dispara con `Ctrl`, `Shift` o `Alt` pulsados: `K` abre
+los ajustes gráficos y `Ctrl+K` queda libre para otro mod, por ejemplo Z-ROX.
 
 Requiere el parche del port y recompilar `victory.exe`; el lanzador lo aplica al
 instalar o actualizar. El port NVIDIA todavía no tiene este menú.
