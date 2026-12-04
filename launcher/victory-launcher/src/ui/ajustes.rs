@@ -6,20 +6,28 @@ use launcher_core::{detect, i18n};
 
 use crate::{theme, widgets};
 
-use super::{App, Screen};
+use super::App;
 
 impl App {
     pub(crate) fn screen_ajustes(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.heading(i18n::tr("Ajustes"));
-        ui.label(
-            RichText::new(i18n::tr(
-                "Se guardan solos; lo que cambies se aplica al próximo arranque",
-            ))
-            .size(theme::NOTE)
-            .color(theme::MUTED),
+        let just_saved = self
+            .saved_at
+            .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(2));
+        if just_saved {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(500));
+        }
+        widgets::page_header(
+            ui,
+            i18n::tr("Ajustes"),
+            if self.save_due.is_some() {
+                i18n::tr("Guardando…")
+            } else if just_saved {
+                i18n::tr("Guardado. Se aplica al próximo arranque del juego.")
+            } else {
+                i18n::tr("Se guardan solos y se aplican al próximo arranque del juego")
+            },
         );
-        ui.add_space(12.0);
 
         let mut changed = false;
 
@@ -76,100 +84,116 @@ impl App {
             }
         }
 
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
+        {
+            {
                 widgets::section(ui, i18n::tr("Juego"), |ui| {
-                    widgets::setting_row(ui, "Carpeta del juego", "la carpeta de datos del juego", |ui| {
-                        ui.horizontal(|ui| {
-                            ui.monospace(
-                                self.game
-                                    .as_ref()
-                                    .map(|g| g.display().to_string())
-                                    .unwrap_or_else(|| "sin elegir".into()),
-                            );
-                            if ui.button(i18n::tr("Cambiar…")).clicked() {
-                                self.choose_game();
+                    widgets::setting_row(
+                        ui,
+                        "Carpeta del juego",
+                        "la carpeta de datos del juego",
+                        |ui| {
+                            ui.horizontal(|ui| {
+                                ui.monospace(
+                                    self.game
+                                        .as_ref()
+                                        .map(|g| g.display().to_string())
+                                        .unwrap_or_else(|| "sin elegir".into()),
+                                );
+                                if widgets::secondary(ui, i18n::tr("Cambiar…")).clicked() {
+                                    self.choose_game();
+                                }
+                            });
+                        },
+                    );
+
+                    widgets::setting_row(
+                        ui,
+                        "Perfil de consola",
+                        "el plan de memoria del título",
+                        |ui| {
+                            let mut console = self.console.clone();
+                            egui::ComboBox::from_id_salt("consola")
+                                .selected_text(if console == "series-s" {
+                                    "Series S"
+                                } else {
+                                    "Series X"
+                                })
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(
+                                        &mut console,
+                                        "series-x".into(),
+                                        "Series X",
+                                    );
+                                    ui.selectable_value(
+                                        &mut console,
+                                        "series-s".into(),
+                                        "Series S",
+                                    );
+                                });
+                            if console != self.console {
+                                self.console = console;
+                                changed = true;
                             }
-                        });
-                    });
+                        },
+                    );
 
-                    widgets::setting_row(ui, "Idioma del juego", "LANG/LC_ALL en run.conf", |ui| {
-                        let mut lang = self.lang;
-                        egui::ComboBox::from_id_salt("idioma_juego")
-                            .selected_text(match lang {
-                                i18n::Lang::Es => "Español",
-                                i18n::Lang::En => "English",
-                            })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut lang, i18n::Lang::Es, "Español");
-                                ui.selectable_value(&mut lang, i18n::Lang::En, "English");
-                            });
-                        if lang != self.lang {
-                            self.lang = lang;
-                            i18n::set(lang);
-                            changed = true;
-                        }
-                    });
-
-                    widgets::setting_row(ui, "Perfil de consola", "el plan de memoria del título", |ui| {
-                        let mut console = self.console.clone();
-                        egui::ComboBox::from_id_salt("consola")
-                            .selected_text(if console == "series-s" { "Series S" } else { "Series X" })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut console, "series-x".into(), "Series X");
-                                ui.selectable_value(&mut console, "series-s".into(), "Series S");
-                            });
-                        if console != self.console {
-                            self.console = console;
-                            changed = true;
-                        }
-                    });
-
-                    widgets::setting_row(ui, "Resolución de salida", "VICTORY_OUTPUT (modos del título)", |ui| {
-                        egui::ComboBox::from_id_salt("resolucion")
-                            .selected_text(output_label(&self.output))
-                            .show_ui(ui, |ui| {
-                                for value in launcher_core::fsr::OUTPUTS {
+                    widgets::setting_row(
+                        ui,
+                        "Resolución de salida",
+                        "VICTORY_OUTPUT (modos del título)",
+                        |ui| {
+                            egui::ComboBox::from_id_salt("resolucion")
+                                .selected_text(output_label(&self.output))
+                                .show_ui(ui, |ui| {
+                                    for value in launcher_core::fsr::OUTPUTS {
+                                        if ui
+                                            .selectable_label(
+                                                self.output == value,
+                                                output_label(value),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.output = value.to_string();
+                                            changed = true;
+                                        }
+                                    }
                                     if ui
-                                        .selectable_label(self.output == value, output_label(value))
+                                        .selectable_label(self.output == "native", "nativa")
                                         .clicked()
                                     {
-                                        self.output = value.to_string();
+                                        self.output = "native".to_string();
                                         changed = true;
                                     }
-                                }
-                                if ui
-                                    .selectable_label(self.output == "native", "nativa")
-                                    .clicked()
-                                {
-                                    self.output = "native".to_string();
-                                    changed = true;
-                                }
-                            });
-                    });
+                                });
+                        },
+                    );
 
                     if self.console == "series-s"
                         && matches!(self.output.as_str(), "2560x1440" | "3840x2160")
                     {
-                        ui.label(
-                            RichText::new("▲ el perfil Series S está pensado para 1080p (pool de 82 MiB)")
-                                .size(theme::NOTE)
-                                .color(theme::WARN),
+                        widgets::notice(
+                            ui,
+                            widgets::Kind::Warn,
+                            "el perfil Series S está pensado para 1080p (pool de 82 MiB)",
                         );
                     } else if self.output == "3840x2160" && !self.fsr4 {
-                        ui.label(
-                            RichText::new("▲ 4K sin FSR 4 en RDNA2 de 8 GB puede ir muy justo")
-                                .size(theme::NOTE)
-                                .color(theme::WARN),
+                        widgets::notice(
+                            ui,
+                            widgets::Kind::Warn,
+                            "4K sin FSR 4 en RDNA2 de 8 GB puede ir muy justo",
                         );
                     }
 
-                    widgets::setting_row(ui, "Ray tracing", "BVH; RDNA2 suele ir mejor sin él", |ui| {
-                        if ui.checkbox(&mut self.rt, i18n::tr("activado")).changed() {
-                            changed = true;
-                        }
-                    });
+                    widgets::setting_row(
+                        ui,
+                        "Ray tracing",
+                        "BVH; RDNA2 suele ir mejor sin él",
+                        |ui| {
+                            if widgets::switch(ui, &mut self.rt, i18n::tr("activado")).changed() {
+                                changed = true;
+                            }
+                        },
+                    );
 
                     if self.console == "series-s" {
                         let rdna = self
@@ -179,18 +203,128 @@ impl App {
                             .and_then(|(_, gpu)| gpu.rdna);
                         if matches!(rdna, Some(1) | Some(2)) {
                             ui.add_space(6.0);
-                            ui.label(
-                                RichText::new(
-                                    "▲ Series S aborta en System Init en RDNA2 (issue #66); usa Series X",
-                                )
-                                .size(theme::NOTE)
-                                .color(theme::WARN),
+                            widgets::notice(
+                                ui,
+                                widgets::Kind::Warn,
+                                "Series S aborta en System Init en RDNA2 (issue #66); usa Series X",
                             );
                         }
                     }
                 });
 
-                ui.add_space(10.0);
+                widgets::section(ui, i18n::tr("Imagen"), |ui| {
+                    let series_s = self.console == "series-s";
+                    widgets::setting_row(
+                        ui,
+                        "FSR 4",
+                        if series_s {
+                            "en Series S sirve el upscaler del título (sin modos del SDK)"
+                        } else {
+                            "escala la imagen; se instala en Mantenimiento"
+                        },
+                        |ui| {
+                            if widgets::switch(ui, &mut self.fsr4, i18n::tr("activado")).changed() {
+                                changed = true;
+                            }
+                            if !self
+                                .port_dir
+                                .join("deps/fsr4/amd_fidelityfx_upscaler_dx12.dll")
+                                .is_file()
+                            {
+                                widgets::notice(
+                                    ui,
+                                    widgets::Kind::Warn,
+                                    "falta instalarlo (Mantenimiento → FSR 4)",
+                                );
+                            }
+                        },
+                    );
+
+                    widgets::setting_row(ui, "Preset", "calidad y esfuerzo", |ui| {
+                        let enabled = self.fsr4;
+                        ui.add_enabled_ui(enabled, |ui| {
+                            egui::ComboBox::from_id_salt("preset")
+                                .selected_text(launcher_core::fsr::preset_label(&self.fsr_preset))
+                                .show_ui(ui, |ui| {
+                                    for preset in launcher_core::fsr::PRESETS {
+                                        if ui
+                                            .selectable_label(
+                                                self.fsr_preset == preset,
+                                                launcher_core::fsr::preset_label(preset),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.fsr_preset = preset.to_string();
+                                            changed = true;
+                                        }
+                                    }
+                                });
+                        });
+                        if enabled {
+                            if let Some(out) = launcher_core::fsr::parse_output(&self.output) {
+                                let render = launcher_core::fsr::render_size(
+                                    &self.console,
+                                    &self.fsr_preset,
+                                    out,
+                                );
+                                ui.label(
+                                    RichText::new(format!(
+                                        "render {}×{} de {}×{}",
+                                        render.0, render.1, out.0, out.1
+                                    ))
+                                    .size(theme::NOTE)
+                                    .color(theme::FAINT),
+                                );
+                            }
+                        } else {
+                            ui.label(
+                                RichText::new(i18n::tr("requiere FSR 4"))
+                                    .size(theme::NOTE)
+                                    .color(theme::FAINT),
+                            );
+                        }
+                    });
+
+                    if series_s {
+                        ui.label(
+                            RichText::new(
+                                "En Series S el preset ajusta la escala del upscaler del título; no baja de 2/3.",
+                            )
+                            .size(theme::NOTE)
+                            .color(theme::FAINT),
+                        );
+                    }
+
+                    widgets::setting_row(
+                        ui,
+                        "Generación de fotogramas",
+                        "x2; necesita FSR 4",
+                        |ui| {
+                            let enabled = self.fsr4 && !series_s;
+                            ui.add_enabled_ui(enabled, |ui| {
+                                if widgets::switch(ui, &mut self.frame_gen, i18n::tr("activada"))
+                                    .changed()
+                                {
+                                    changed = true;
+                                }
+                            });
+                            if series_s {
+                                ui.label(
+                                    RichText::new("no aplica en Series S")
+                                        .size(theme::NOTE)
+                                        .color(theme::FAINT),
+                                );
+                            } else if !self.fsr4 {
+                                ui.label(
+                                    RichText::new(i18n::tr("requiere FSR 4"))
+                                        .size(theme::NOTE)
+                                        .color(theme::FAINT),
+                                );
+                            }
+                        },
+                    );
+                });
+
                 widgets::section(ui, i18n::tr("GPU"), |ui| {
                     widgets::setting_row(
                         ui,
@@ -238,26 +372,18 @@ impl App {
                                 .map(|m| format!("{:.0} GB", m as f64 / 1024.0))
                                 .unwrap_or_else(|| "—".into());
                             let detail = match kind {
-                                detect::Backend::Amd => format!(
-                                    "{} · RDNA{} · {vram}",
-                                    gpu.name,
-                                    gpu.rdna.unwrap_or(0)
-                                ),
+                                detect::Backend::Amd => {
+                                    format!("{} · RDNA{} · {vram}", gpu.name, gpu.rdna.unwrap_or(0))
+                                }
                                 detect::Backend::Nvidia => format!(
                                     "{} · {vram} · driver {}",
                                     gpu.name,
                                     gpu.driver.as_deref().unwrap_or("—")
                                 ),
                             };
-                            ui.label(
-                                RichText::new(detail).size(theme::NOTE).color(theme::MUTED),
-                            );
+                            ui.label(RichText::new(detail).size(theme::NOTE).color(theme::FAINT));
                             for note in detect::caveats(*kind, gpu) {
-                                ui.label(
-                                    RichText::new(format!("▲ {note}"))
-                                        .size(theme::NOTE)
-                                        .color(theme::WARN),
-                                );
+                                widgets::notice(ui, widgets::Kind::Warn, &note);
                             }
                         }
                         (None, Some(err)) => {
@@ -269,196 +395,100 @@ impl App {
                         }
                         _ => {}
                     }
-                    if ui.button("Volver a detectar").clicked() {
+                    if widgets::secondary(ui, "Volver a detectar").clicked() {
                         self.refresh();
                     }
                     if self.installed() {
-                        ui.label(
-                            RichText::new(
-                                "al cambiar de backend, vuelve a ejecutar Instalar / reparar",
-                            )
-                            .size(theme::NOTE)
-                            .color(theme::WARN),
+                        widgets::notice(
+                            ui,
+                            widgets::Kind::Warn,
+                            "al cambiar de backend, vuelve a ejecutar Instalar / reparar",
                         );
                     }
                     if self.port_outdated {
-                        ui.label(
-                            RichText::new(
-                                "▲ el port instalado es de otra versión; ejecuta Instalar / reparar",
-                            )
-                            .size(theme::NOTE)
-                            .color(theme::FAIL),
+                        widgets::notice(
+                            ui,
+                            widgets::Kind::Fail,
+                            "el port instalado es de otra versión; ejecuta Instalar / reparar",
                         );
                     }
                 });
 
-                ui.add_space(10.0);
-                widgets::section(ui, "Menú Z-ROX", |ui| {
-                    let amd = self
-                        .selected
-                        .as_ref()
-                        .is_some_and(|(kind, _)| *kind == detect::Backend::Amd);
-                    if amd {
-                        ui.label(
-                            RichText::new(
-                                "▲ En AMD, Z-ROX puede cerrar el juego al abrir el menú \
-                                 (fallo de GPU 0x887A0005). Está desactivado por defecto; \
-                                 actívalo solo cuando el mod se actualice.",
+                widgets::section(ui, i18n::tr("Comportamiento"), |ui| {
+                    widgets::setting_row(
+                        ui,
+                        "Cerrar al jugar",
+                        "el juego sigue en su propio scope",
+                        |ui| {
+                            if widgets::switch(
+                                ui,
+                                &mut self.close_on_play,
+                                i18n::tr("cerrar el lanzador al jugar"),
                             )
-                            .size(theme::NOTE)
-                            .color(theme::WARN),
-                        );
-                    }
-                    widgets::setting_row(ui, "Activar menú", "inyecta Z-ROX al arrancar el juego", |ui| {
-                        if ui.checkbox(&mut self.zrox_enabled, i18n::tr("activado")).changed() {
-                            changed = true;
-                        }
-                    });
-                    widgets::setting_row(
-                        ui,
-                        "Tecla del menú",
-                        "F4, Ctrl+F4, K… (se aplica al próximo arranque)",
-                        |ui| {
-                            ui.horizontal(|ui| {
-                                let mut key = self.zrox_key.clone();
-                                let text = ui.add(
-                                    egui::TextEdit::singleline(&mut key)
-                                        .desired_width(110.0)
-                                        .hint_text("F4"),
-                                );
-                                if text.changed() {
-                                    self.zrox_key = key;
-                                    changed = true;
-                                }
-                                let label = if self.capturing_zrox_key {
-                                    "Pulsa una tecla…"
-                                } else {
-                                    "Grabar"
-                                };
-                                if ui.button(label).clicked() {
-                                    if self.capturing_zrox_key {
-                                        self.capturing_zrox_key = false;
-                                    } else {
-                                        text.surrender_focus();
-                                        self.capturing_menu_key = false;
-                                        self.capturing_zrox_key = true;
-                                    }
-                                }
-                                if ui.small_button("F4").clicked() {
-                                    self.zrox_key = launcher_core::zrox::DEFAULT_KEY.to_string();
-                                    self.capturing_zrox_key = false;
-                                    changed = true;
-                                }
-                            });
-                            if self.capturing_zrox_key {
-                                ui.label(
-                                    RichText::new(
-                                        "Pulsa la tecla o combinación (Ctrl+K, Shift+F5…); Esc cancela.",
-                                    )
-                                    .size(theme::NOTE)
-                                    .color(theme::WARN),
-                                );
-                            }
-                            if self.zrox_key.trim().is_empty() {
-                                ui.label(
-                                    RichText::new("vacío: se usará F4")
-                                        .size(theme::NOTE)
-                                        .color(theme::MUTED),
-                                );
-                            }
-                            if let Some(warning) =
-                                launcher_core::zrox::key_warning(&self.zrox_key)
+                            .changed()
                             {
-                                ui.label(
-                                    RichText::new(format!("▲ {warning}"))
-                                        .size(theme::NOTE)
-                                        .color(theme::WARN),
-                                );
+                                changed = true;
                             }
                         },
                     );
                     widgets::setting_row(
                         ui,
-                        "Z-ROX.exe",
-                        "mod externo; el lanzador no lo distribuye",
+                        "Progreso de pipelines",
+                        "barra al prepararlos tras la primera partida",
                         |ui| {
-                            ui.horizontal(|ui| {
-                                match launcher_core::zrox::exe_path(&self.port_dir) {
-                                    Some(path) => ui.label(
-                                        RichText::new(path.display().to_string())
-                                            .size(theme::NOTE)
-                                            .color(theme::MUTED),
-                                    ),
-                                    None => ui.label(
-                                        RichText::new("no encontrado")
-                                            .size(theme::NOTE)
-                                            .color(theme::WARN),
-                                    ),
-                                };
-                                if ui.button(i18n::tr("Importar…")).clicked() {
-                                    self.import_zrox();
-                                }
-                            });
-                        },
-                    );
-                    if self.zrox_enabled
-                        && launcher_core::zrox::exe_path(&self.port_dir).is_none()
-                    {
-                        ui.label(
-                            RichText::new(
-                                "▲ importa Z-ROX.exe o el zip del mod para que se inyecte",
+                            if widgets::switch(
+                                ui,
+                                &mut self.pipeline_progress,
+                                i18n::tr("mostrar la ventana"),
                             )
-                            .size(theme::NOTE)
-                            .color(theme::WARN),
-                        );
-                    }
-                    widgets::setting_row(
-                        ui,
-                        "Inyectar en el juego",
-                        "sin reiniciar la partida",
-                        |ui| {
-                            let running = launcher_core::zrox::game_running();
-                            let found = launcher_core::zrox::exe_path(&self.port_dir).is_some();
-                            let enabled = self.zrox_enabled && running && found;
-                            if ui
-                                .add_enabled(enabled, egui::Button::new("Inyectar ahora"))
-                                .clicked()
+                            .changed()
                             {
-                                self.start_zrox();
+                                changed = true;
                             }
-                            if !running {
+                            if self.pipeline_progress {
                                 ui.label(
-                                    RichText::new("abre el juego primero")
+                                    RichText::new("funciona aunque el lanzador esté cerrado")
                                         .size(theme::NOTE)
-                                        .color(theme::MUTED),
-                                );
-                            } else if !found {
-                                ui.label(
-                                    RichText::new("importa Z-ROX.exe primero")
-                                        .size(theme::NOTE)
-                                        .color(theme::WARN),
-                                );
-                            } else if !self.zrox_enabled {
-                                ui.label(
-                                    RichText::new("activa el menú primero")
-                                        .size(theme::NOTE)
-                                        .color(theme::MUTED),
+                                        .color(theme::FAINT),
                                 );
                             }
                         },
                     );
-                    ui.label(
-                        RichText::new(
-                            "Se aplica al próximo arranque. Para quitarlo de una partida abierta, \
-                             usa «Unload Z-ROX» en el menú del mod.",
-                        )
-                        .size(theme::NOTE)
-                        .color(theme::MUTED),
+                    widgets::setting_row(
+                        ui,
+                        "Precompilar al instalar",
+                        "shaders y pipelines tras compilar",
+                        |ui| {
+                            if widgets::switch(
+                                ui,
+                                &mut self.auto_prepare,
+                                i18n::tr("precompilar la caché"),
+                            )
+                            .changed()
+                            {
+                                changed = true;
+                            }
+                        },
+                    );
+                    widgets::setting_row(
+                        ui,
+                        "Actualizar el port",
+                        "comprueba el repo oficial al arrancar",
+                        |ui| {
+                            if widgets::switch(
+                                ui,
+                                &mut self.auto_update,
+                                i18n::tr("actualizar automáticamente"),
+                            )
+                            .changed()
+                            {
+                                changed = true;
+                            }
+                        },
                     );
                 });
 
-                ui.add_space(10.0);
-                widgets::section(ui, "Menú del juego", |ui| {
+                widgets::section(ui, i18n::tr("Menú del juego"), |ui| {
                     let amd = self
                         .selected
                         .as_ref()
@@ -485,7 +515,7 @@ impl App {
                                     } else {
                                         "Grabar"
                                     };
-                                    if ui.button(label).clicked() {
+                                    if widgets::secondary(ui, label).clicked() {
                                         if self.capturing_menu_key {
                                             self.capturing_menu_key = false;
                                         } else {
@@ -501,18 +531,14 @@ impl App {
                                     }
                                 });
                                 if self.capturing_menu_key {
-                                    ui.label(
-                                        RichText::new("Pulsa la tecla; Esc cancela.")
-                                            .size(theme::NOTE)
-                                            .color(theme::WARN),
+                                    widgets::notice(
+                                        ui,
+                                        widgets::Kind::Warn,
+                                        "Pulsa la tecla; Esc cancela.",
                                     );
                                 }
                                 if let Some(warning) = menu_key_warning(&self.menu_key) {
-                                    ui.label(
-                                        RichText::new(format!("▲ {warning}"))
-                                            .size(theme::NOTE)
-                                            .color(theme::WARN),
-                                    );
+                                    widgets::notice(ui, widgets::Kind::Warn, &warning);
                                 }
                             },
                         );
@@ -523,7 +549,7 @@ impl App {
                                  Enter, Esc, Supr, F3 y F10 quedan reservadas.",
                             )
                             .size(theme::NOTE)
-                            .color(theme::MUTED),
+                            .color(theme::FAINT),
                         );
                         if self.zrox_enabled
                             && matches!(
@@ -531,12 +557,10 @@ impl App {
                                 "F4" | "F5" | "F6" | "F7" | "F8" | "F9" | "F11" | "F12"
                             )
                         {
-                            ui.label(
-                                RichText::new(
-                                    "▲ esa tecla también la usa Z-ROX; elige otra o cambia la de Z-ROX",
-                                )
-                                .size(theme::NOTE)
-                                .color(theme::WARN),
+                            widgets::notice(
+                                ui,
+                                widgets::Kind::Warn,
+                                "esa tecla también la usa Z-ROX; elige otra o cambia la de Z-ROX",
                             );
                         }
                     } else {
@@ -545,165 +569,189 @@ impl App {
                                 "El menú F1 pertenece al port AMD; el port NVIDIA todavía no lo incluye.",
                             )
                             .size(theme::NOTE)
-                            .color(theme::MUTED),
+                            .color(theme::FAINT),
                         );
                     }
                 });
 
-                ui.add_space(10.0);
-                widgets::section(ui, i18n::tr("Imagen"), |ui| {
-                    let series_s = self.console == "series-s";
+                widgets::section(ui, i18n::tr("Menú Z-ROX"), |ui| {
+                    let amd = self
+                        .selected
+                        .as_ref()
+                        .is_some_and(|(kind, _)| *kind == detect::Backend::Amd);
+                    if amd {
+                        widgets::notice(
+                            ui,
+                            widgets::Kind::Warn,
+                            "En AMD, Z-ROX puede cerrar el juego al abrir el menú \
+                                 (fallo de GPU 0x887A0005). Está desactivado por defecto; \
+                                 actívalo solo cuando el mod se actualice.",
+                        );
+                    }
                     widgets::setting_row(
                         ui,
-                        "FSR 4",
-                        if series_s {
-                            "en Series S sirve el upscaler del título (sin modos del SDK)"
-                        } else {
-                            "escala la imagen; se instala en Mantenimiento"
-                        },
+                        "Activar menú",
+                        "inyecta Z-ROX al arrancar el juego",
                         |ui| {
-                            if ui.checkbox(&mut self.fsr4, i18n::tr("activado")).changed() {
+                            if widgets::switch(ui, &mut self.zrox_enabled, i18n::tr("activado"))
+                                .changed()
+                            {
                                 changed = true;
                             }
-                            if !self.port_dir.join("deps/fsr4/amd_fidelityfx_upscaler_dx12.dll").is_file() {
+                        },
+                    );
+                    widgets::setting_row(
+                        ui,
+                        "Tecla del menú",
+                        "F4, Ctrl+F4, K… (se aplica al próximo arranque)",
+                        |ui| {
+                            ui.horizontal(|ui| {
+                                let mut key = self.zrox_key.clone();
+                                let text = ui.add(
+                                    egui::TextEdit::singleline(&mut key)
+                                        .desired_width(110.0)
+                                        .hint_text("F4"),
+                                );
+                                if text.changed() {
+                                    self.zrox_key = key;
+                                    changed = true;
+                                }
+                                let label = if self.capturing_zrox_key {
+                                    "Pulsa una tecla…"
+                                } else {
+                                    "Grabar"
+                                };
+                                if widgets::secondary(ui, label).clicked() {
+                                    if self.capturing_zrox_key {
+                                        self.capturing_zrox_key = false;
+                                    } else {
+                                        text.surrender_focus();
+                                        self.capturing_menu_key = false;
+                                        self.capturing_zrox_key = true;
+                                    }
+                                }
+                                if ui.small_button("F4").clicked() {
+                                    self.zrox_key = launcher_core::zrox::DEFAULT_KEY.to_string();
+                                    self.capturing_zrox_key = false;
+                                    changed = true;
+                                }
+                            });
+                            if self.capturing_zrox_key {
+                                widgets::notice(ui, widgets::Kind::Warn, "Pulsa la tecla o combinación (Ctrl+K, Shift+F5…); Esc cancela.");
+                            }
+                            if self.zrox_key.trim().is_empty() {
                                 ui.label(
-                                    RichText::new("▲ falta instalarlo (Mantenimiento → FSR 4)")
+                                    RichText::new("vacío: se usará F4")
                                         .size(theme::NOTE)
-                                        .color(theme::WARN),
+                                        .color(theme::FAINT),
+                                );
+                            }
+                            if let Some(warning) = launcher_core::zrox::key_warning(&self.zrox_key)
+                            {
+                                widgets::notice(ui, widgets::Kind::Warn, &warning);
+                            }
+                        },
+                    );
+                    widgets::setting_row(
+                        ui,
+                        "Z-ROX.exe",
+                        "mod externo; el lanzador no lo distribuye",
+                        |ui| {
+                            ui.horizontal(|ui| {
+                                match launcher_core::zrox::exe_path(&self.port_dir) {
+                                    Some(path) => ui.label(
+                                        RichText::new(path.display().to_string())
+                                            .size(theme::NOTE)
+                                            .color(theme::FAINT),
+                                    ),
+                                    None => ui.label(
+                                        RichText::new("no encontrado")
+                                            .size(theme::NOTE)
+                                            .color(theme::WARN),
+                                    ),
+                                };
+                                if widgets::secondary(ui, i18n::tr("Importar…")).clicked() {
+                                    self.import_zrox();
+                                }
+                            });
+                        },
+                    );
+                    if self.zrox_enabled && launcher_core::zrox::exe_path(&self.port_dir).is_none()
+                    {
+                        widgets::notice(
+                            ui,
+                            widgets::Kind::Warn,
+                            "importa Z-ROX.exe o el zip del mod para que se inyecte",
+                        );
+                    }
+                    widgets::setting_row(
+                        ui,
+                        "Inyectar en el juego",
+                        "sin reiniciar la partida",
+                        |ui| {
+                            let running = launcher_core::zrox::game_running();
+                            let found = launcher_core::zrox::exe_path(&self.port_dir).is_some();
+                            let enabled = self.zrox_enabled && running && found;
+                            if ui
+                                .add_enabled(enabled, egui::Button::new("Inyectar ahora"))
+                                .clicked()
+                            {
+                                self.start_zrox();
+                            }
+                            if !running {
+                                ui.label(
+                                    RichText::new("abre el juego primero")
+                                        .size(theme::NOTE)
+                                        .color(theme::FAINT),
+                                );
+                            } else if !found {
+                                widgets::notice(
+                                    ui,
+                                    widgets::Kind::Warn,
+                                    "importa Z-ROX.exe primero",
+                                );
+                            } else if !self.zrox_enabled {
+                                ui.label(
+                                    RichText::new("activa el menú primero")
+                                        .size(theme::NOTE)
+                                        .color(theme::FAINT),
                                 );
                             }
                         },
                     );
+                    ui.label(
+                        RichText::new(
+                            "Se aplica al próximo arranque. Para quitarlo de una partida abierta, \
+                             usa «Unload Z-ROX» en el menú del mod.",
+                        )
+                        .size(theme::NOTE)
+                        .color(theme::FAINT),
+                    );
+                });
 
-                    widgets::setting_row(ui, "Preset", "calidad y esfuerzo", |ui| {
-                        let enabled = self.fsr4;
-                        ui.add_enabled_ui(enabled, |ui| {
-                            egui::ComboBox::from_id_salt("preset")
-                                .selected_text(launcher_core::fsr::preset_label(&self.fsr_preset))
+                widgets::section(ui, i18n::tr("Interfaz"), |ui| {
+                    widgets::setting_row(
+                        ui,
+                        "Idioma",
+                        "de la interfaz y del juego (LANG en run.conf)",
+                        |ui| {
+                            let mut lang = self.lang;
+                            egui::ComboBox::from_id_salt("idioma_ui")
+                                .selected_text(match lang {
+                                    i18n::Lang::Es => "Español",
+                                    i18n::Lang::En => "English",
+                                })
                                 .show_ui(ui, |ui| {
-                                    for preset in launcher_core::fsr::PRESETS {
-                                        if ui
-                                            .selectable_label(
-                                                self.fsr_preset == preset,
-                                                launcher_core::fsr::preset_label(preset),
-                                            )
-                                            .clicked()
-                                        {
-                                            self.fsr_preset = preset.to_string();
-                                            changed = true;
-                                        }
-                                    }
+                                    ui.selectable_value(&mut lang, i18n::Lang::Es, "Español");
+                                    ui.selectable_value(&mut lang, i18n::Lang::En, "English");
                                 });
-                        });
-                        if enabled {
-                            if let Some(out) = launcher_core::fsr::parse_output(&self.output) {
-                                let render = launcher_core::fsr::render_size(
-                                    &self.console,
-                                    &self.fsr_preset,
-                                    out,
-                                );
-                                ui.label(
-                                    RichText::new(format!(
-                                        "render {}×{} de {}×{}",
-                                        render.0, render.1, out.0, out.1
-                                    ))
-                                    .size(theme::NOTE)
-                                    .color(theme::MUTED),
-                                );
-                            }
-                        } else {
-                            ui.label(
-                                RichText::new(i18n::tr("requiere FSR 4"))
-                                    .size(theme::NOTE)
-                                    .color(theme::MUTED),
-                            );
-                        }
-                    });
-
-                    if series_s {
-                        ui.label(
-                            RichText::new(
-                                "En Series S el preset ajusta la escala del upscaler del título; no baja de 2/3.",
-                            )
-                            .size(theme::NOTE)
-                            .color(theme::MUTED),
-                        );
-                    }
-
-                    widgets::setting_row(ui, "Generación de fotogramas", "x2; necesita FSR 4", |ui| {
-                        let enabled = self.fsr4 && !series_s;
-                        ui.add_enabled_ui(enabled, |ui| {
-                            if ui.checkbox(&mut self.frame_gen, i18n::tr("activada")).changed() {
+                            if lang != self.lang {
+                                self.lang = lang;
+                                i18n::set(lang);
                                 changed = true;
                             }
-                        });
-                        if series_s {
-                            ui.label(
-                                RichText::new("no aplica en Series S")
-                                    .size(theme::NOTE)
-                                    .color(theme::MUTED),
-                            );
-                        } else if !self.fsr4 {
-                            ui.label(
-                                RichText::new(i18n::tr("requiere FSR 4"))
-                                    .size(theme::NOTE)
-                                    .color(theme::MUTED),
-                            );
-                        }
-                    });
-                });
-
-                ui.add_space(10.0);
-                widgets::section(ui, i18n::tr("Comportamiento"), |ui| {
-                    widgets::setting_row(ui, "Cerrar al jugar", "el juego sigue en su propio scope", |ui| {
-                        if ui.checkbox(&mut self.close_on_play, i18n::tr("cerrar el lanzador al jugar")).changed() {
-                            changed = true;
-                        }
-                    });
-                    widgets::setting_row(ui, "Progreso de pipelines", "barra al prepararlos tras la primera partida", |ui| {
-                        if ui.checkbox(&mut self.pipeline_progress, i18n::tr("mostrar la ventana")).changed() {
-                            changed = true;
-                        }
-                        if self.pipeline_progress {
-                            ui.label(
-                                RichText::new("funciona aunque el lanzador esté cerrado")
-                                    .size(theme::NOTE)
-                                    .color(theme::MUTED),
-                            );
-                        }
-                    });
-                    widgets::setting_row(ui, "Precompilar al instalar", "shaders y pipelines tras compilar", |ui| {
-                        if ui.checkbox(&mut self.auto_prepare, i18n::tr("precompilar la caché")).changed() {
-                            changed = true;
-                        }
-                    });
-                    widgets::setting_row(ui, "Actualizar el port", "comprueba el repo oficial al arrancar", |ui| {
-                        if ui.checkbox(&mut self.auto_update, i18n::tr("actualizar automáticamente")).changed() {
-                            changed = true;
-                        }
-                    });
-                });
-
-
-                ui.add_space(10.0);
-                widgets::section(ui, i18n::tr("Interfaz"), |ui| {
-                    widgets::setting_row(ui, "Idioma", "de la interfaz", |ui| {
-                        let mut lang = self.lang;
-                        egui::ComboBox::from_id_salt("idioma_ui")
-                            .selected_text(match lang {
-                                i18n::Lang::Es => "Español",
-                                i18n::Lang::En => "English",
-                            })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut lang, i18n::Lang::Es, "Español");
-                                ui.selectable_value(&mut lang, i18n::Lang::En, "English");
-                            });
-                        if lang != self.lang {
-                            self.lang = lang;
-                            i18n::set(lang);
-                            changed = true;
-                        }
-                    });
+                        },
+                    );
                     widgets::setting_row(ui, "Escala", "tamaño de la interfaz", |ui| {
                         let mut zoom = self.settings.zoom.clamp(0.85, 1.4);
                         if ui
@@ -724,28 +772,41 @@ impl App {
                                 self.versions.launcher
                             ))
                             .size(theme::NOTE)
-                            .color(theme::MUTED),
+                            .color(theme::FAINT),
                         );
                     });
                 });
 
-                ui.add_space(12.0);
+                ui.add_space(18.0);
                 ui.horizontal(|ui| {
-                    if ui.button(i18n::tr("Exportar diagnóstico")).clicked() {
+                    if widgets::secondary(ui, i18n::tr("Exportar diagnóstico")).clicked() {
                         self.export_report();
                     }
-                    if widgets::danger(ui, "Restaurar valores").clicked() {
-                        self.reset_defaults();
-                    }
-                    if ui.button(i18n::tr("Mantenimiento")).clicked() {
-                        self.screen = Screen::Mantenimiento;
+                    let armed = self
+                        .confirm_reset
+                        .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(5));
+                    let label = if armed {
+                        i18n::tr("Pulsa otra vez para restaurar")
+                    } else {
+                        i18n::tr("Restaurar valores")
+                    };
+                    if widgets::danger(ui, label).clicked() {
+                        if armed {
+                            self.confirm_reset = None;
+                            self.reset_defaults();
+                        } else {
+                            self.confirm_reset = Some(std::time::Instant::now());
+                            ui.ctx()
+                                .request_repaint_after(std::time::Duration::from_secs(5));
+                        }
                     }
                 });
-            });
+                ui.add_space(12.0);
+            }
+        }
 
         if changed {
-            self.save();
-            self.say("ajustes guardados", false);
+            self.schedule_save();
         }
     }
 

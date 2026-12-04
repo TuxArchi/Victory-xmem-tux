@@ -10,7 +10,8 @@ use crate::{theme, widgets};
 use super::App;
 use launcher_core::i18n;
 
-struct Saves {
+#[derive(Clone)]
+pub(crate) struct Saves {
     root: PathBuf,
     profiles: usize,
     bytes: u64,
@@ -19,68 +20,83 @@ struct Saves {
 
 impl App {
     pub(crate) fn screen_partidas(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.heading(i18n::tr("Partidas"));
-        ui.label(
-            RichText::new(i18n::tr("Guardados del título, en local/data"))
-                .size(theme::NOTE)
-                .color(theme::MUTED),
+        widgets::page_header(
+            ui,
+            i18n::tr("Partidas"),
+            i18n::tr("Tus guardados del juego, dentro de la carpeta del port"),
         );
-        ui.add_space(12.0);
 
-        let Some(saves) = self.find_saves() else {
+        // Recorrer los guardados cuesta: como mucho cada 5 s.
+        let stale = self
+            .saves_at
+            .is_none_or(|at| at.elapsed() > std::time::Duration::from_secs(5));
+        if stale {
+            self.saves = self.find_saves();
+            self.saves_at = Some(std::time::Instant::now());
+        }
+
+        let Some(saves) = self.saves.clone() else {
             widgets::card(ui, |ui| {
-                ui.label(i18n::tr("Todavía no hay partidas"));
+                ui.label(theme::strong(
+                    i18n::tr("Todavía no hay partidas"),
+                    theme::SECTION,
+                ));
                 widgets::nota(
                     ui,
-                    i18n::tr("Aparecerán aquí en cuanto guardes una partida."),
+                    i18n::tr("Aparecerán aquí en cuanto guardes una partida en el juego."),
                 );
             });
             return;
         };
 
         widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(i18n::tr("Perfil")).strong());
-                widgets::chip(
+            widgets::stats_row(
+                ui,
+                &[
+                    (
+                        saves.profiles.to_string(),
+                        i18n::tr("Perfiles"),
+                        String::new(),
+                    ),
+                    (human_size(saves.bytes), i18n::tr("Tamaño"), String::new()),
+                    (
+                        match saves.newest {
+                            Some(t) => human_age(t),
+                            None => "—".into(),
+                        },
+                        i18n::tr("Último guardado"),
+                        String::new(),
+                    ),
+                ],
+            );
+            ui.add_space(12.0);
+            widgets::hairline(ui);
+            widgets::info_row(ui, i18n::tr("Carpeta"), |ui| {
+                if widgets::secondary(
                     ui,
-                    widgets::Kind::Ok,
-                    &format!("{} perfil(es)", saves.profiles),
+                    &format!("{}  {}", theme::ICON_FOLDER, i18n::tr("Abrir carpeta")),
+                )
+                .clicked()
+                {
+                    super::mantenimiento::open_folder(&saves.root);
+                }
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(saves.root.display().to_string())
+                            .monospace()
+                            .size(theme::NOTE)
+                            .color(theme::FAINT),
+                    )
+                    .truncate(),
                 );
             });
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new(format!(
-                    "{} · {}",
-                    human_size(saves.bytes),
-                    match saves.newest {
-                        Some(t) => format!("última partida {}", human_age(t)),
-                        None => "sin fecha".into(),
-                    }
-                ))
-                .size(theme::NOTE)
-                .color(theme::MUTED),
-            );
-            ui.add_space(6.0);
-            ui.monospace(saves.root.display().to_string());
-        });
-
-        ui.add_space(10.0);
-        widgets::card(ui, |ui| {
-            ui.label(RichText::new(i18n::tr("Exportar e importar")).strong());
-            widgets::nota(
+            ui.add_space(10.0);
+            widgets::notice(
                 ui,
-                "Llegará en la fase 4: un .zip con las partidas y un manifiesto, y copia automática antes de importar.",
+                widgets::Kind::Info,
+                i18n::tr("Exportar e importar partidas llegará pronto: un .zip con copia automática antes de importar."),
             );
         });
-
-        ui.add_space(10.0);
-        if ui
-            .button(format!("{} Abrir carpeta", theme::ICON_FOLDER))
-            .clicked()
-        {
-            super::mantenimiento::open_folder(&saves.root);
-        }
     }
 
     fn find_saves(&self) -> Option<Saves> {

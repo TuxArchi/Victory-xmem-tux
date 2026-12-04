@@ -90,6 +90,19 @@ enum Step {
     Prepare,
 }
 
+impl Step {
+    /// Nombre corto del paso, para las pastillas de progreso.
+    fn label(self) -> &'static str {
+        i18n::tr(match self {
+            Step::Deps => "Dependencias",
+            Step::Clone => "Descargar el port",
+            Step::Patch => "Parches",
+            Step::Build => "Compilar",
+            Step::Prepare => "Caché",
+        })
+    }
+}
+
 pub struct App {
     screen: Screen,
     port_dir: PathBuf,
@@ -127,10 +140,30 @@ pub struct App {
     selection_error: Option<String>,
     port_outdated: bool,
 
+    // Datos caros de obtener: se calculan en `refresh`, no en cada cuadro.
+    dump_info: Option<dump::Dump>,
+    memory: detect::Memory,
+    saves: Option<partidas::Saves>,
+    saves_at: Option<Instant>,
+
+    // Guardado diferido: un cambio de ajuste agenda el guardado.
+    save_due: Option<Instant>,
+    saved_at: Option<Instant>,
+    confirm_reset: Option<Instant>,
+
+    // Progreso de la cola, para el campo aurora.
+    steps_total: usize,
+    plan: Vec<Step>,
+    failed_step: Option<usize>,
+    queue_started: Option<Instant>,
+    details_open: bool,
+
     // Registro
     log_filter: String,
     log_errors: bool,
     log_text: String,
+    log_view: Vec<String>,
+    log_view_key: Option<(String, bool)>,
 
     // Cierre diferido tras lanzar el juego.
     close_at: Option<Instant>,
@@ -249,9 +282,23 @@ impl App {
             job_reported: false,
             queue: Vec::new(),
             toasts: Vec::new(),
+            dump_info: None,
+            memory: detect::memory(),
+            saves: None,
+            saves_at: None,
+            save_due: None,
+            saved_at: None,
+            confirm_reset: None,
+            steps_total: 0,
+            plan: Vec::new(),
+            failed_step: None,
+            queue_started: None,
+            details_open: false,
             log_filter: String::new(),
             log_errors: false,
             log_text: String::new(),
+            log_view: Vec::new(),
+            log_view_key: None,
             close_at: None,
             last_geometry: Instant::now(),
             update: None,
@@ -262,6 +309,9 @@ impl App {
         };
         app.refresh();
         app.check_updates();
+        if app.screen == Screen::Registro {
+            app.reload_log();
+        }
         app
     }
 
@@ -280,12 +330,67 @@ impl App {
             }
         }
         self.report = Report::environment_with(self.game.as_deref(), &self.backend);
+        // Recorrer el dump suma ~100 GB de archivos: una vez aquí, nunca al pintar.
+        self.dump_info = self.game.as_ref().and_then(|g| dump::validate(g).ok());
+        self.memory = detect::memory();
+        self.saves_at = None;
         self.missing = deps::missing();
         self.versions = Versions::read(&self.port_dir, self.game.as_deref());
         self.port_outdated = self.selected.as_ref().is_some_and(|(kind, _)| {
             runner::looks_installed(&self.port_dir)
                 && !runner::same_repo(&self.port_dir, launcher_core::port::repo(*kind))
         });
+    }
+
+    /// Cambia de pantalla y recuerda la elección.
+    fn go(&mut self, screen: Screen) {
+        if self.screen == screen {
+            return;
+        }
+        self.screen = screen;
+        if screen == Screen::Registro {
+            self.reload_log();
+        }
+        self.schedule_save();
+    }
+
+    /// Agenda el guardado: arrastrar un deslizador o escribir no reescribe
+    /// `run.conf` en cada cuadro.
+    fn schedule_save(&mut self) {
+        self.save_due = Some(Instant::now() + Duration::from_millis(450));
+    }
+
+    /// Progreso aproximado de la cola actual (0–1), por pasos.
+    fn queue_progress(&self) -> f32 {
+        if self.steps_total == 0 {
+            return 0.5;
+        }
+        let running = usize::from(self.busy());
+        let done = self.steps_total.saturating_sub(self.queue.len() + running);
+        (done as f32 + 0.5 * running as f32) / self.steps_total as f32
+    }
+
+    /// Lo que el campo aurora debe mostrar ahora.
+    pub(crate) fn mood(&self) -> widgets::Mood {
+        if self.busy() || !self.queue.is_empty() {
+            return widgets::Mood::Busy {
+                progress: self.queue_progress(),
+            };
+        }
+        let failed = self
+            .job
+            .as_ref()
+            .is_some_and(|j| j.finished_ok() == Some(false));
+        if failed {
+            return widgets::Mood::Error;
+        }
+        if self.game.is_none() {
+            widgets::Mood::Idle
+        } else if self.installed() {
+            widgets::Mood::Ready
+        } else {
+            widgets::Mood::Pending
+        }
     }
 
     fn busy(&self) -> bool {
@@ -393,6 +498,14 @@ impl App {
     // ------------------------------------------------------------ acciones
 
     fn enqueue(&mut self, steps: &[Step]) {
+        if !self.busy() && self.queue.is_empty() {
+            self.steps_total = 0;
+            self.plan.clear();
+            self.failed_step = None;
+            self.queue_started = Some(Instant::now());
+        }
+        self.steps_total += steps.len();
+        self.plan.extend_from_slice(steps);
         self.queue.extend_from_slice(steps);
         self.pump();
     }
@@ -606,7 +719,7 @@ impl App {
         }
         let Some(game) = self.game.clone() else {
             self.say("elige primero la carpeta del juego", true);
-            self.screen = Screen::Inicio;
+            self.go(Screen::Inicio);
             return;
         };
         if let Some((kind, _)) = &self.selected {
@@ -773,7 +886,7 @@ impl App {
         if self.auto_prepare {
             steps.push(Step::Prepare);
         }
-        self.screen = Screen::Mantenimiento;
+        self.go(Screen::Mantenimiento);
         self.enqueue(&steps);
     }
 
@@ -821,109 +934,86 @@ impl App {
 
     // ------------------------------------------------------------- pintado
 
-    fn sidebar(&mut self, ctx: &egui::Context) {
-        let compact = ctx.screen_rect().width() < 780.0;
-        let width = if compact { 68.0 } else { 214.0 };
-        egui::SidePanel::left("barra")
-            .exact_width(width)
-            .resizable(false)
+    /// Cabecera: marca a la izquierda y las pantallas como pestañas píldora.
+    fn header(&mut self, ctx: &egui::Context) {
+        let compact = ctx.screen_rect().width() < 860.0;
+        egui::TopBottomPanel::top("cabecera")
+            .show_separator_line(false)
             .frame(widgets::panel_frame(
-                theme::SIDEBAR,
-                egui::Margin::symmetric(10, 0),
+                egui::Color32::TRANSPARENT,
+                egui::Margin {
+                    left: 28,
+                    right: 20,
+                    top: 16,
+                    bottom: 6,
+                },
             ))
             .show(ctx, |ui| {
-                ui.add_space(20.0);
-                if compact {
-                    ui.vertical_centered(|ui| widgets::logo_badge(ui, 36.0));
-                } else {
-                    ui.horizontal(|ui| {
-                        ui.add_space(4.0);
-                        widgets::logo_badge(ui, 38.0);
-                        ui.add_space(4.0);
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 5.0;
-                                ui.label(
-                                    RichText::new(i18n::tr("VIctory"))
-                                        .size(19.0)
-                                        .strong()
-                                        .color(theme::TEXT),
-                                );
-                                ui.label(
-                                    RichText::new(i18n::tr("xmem"))
-                                        .size(13.0)
-                                        .strong()
-                                        .color(theme::ACCENT_LIGHT),
-                                );
-                            });
-                            ui.label(
-                                RichText::new(i18n::tr("instalador y lanzador"))
-                                    .size(theme::NOTE)
-                                    .color(theme::MUTED),
-                            );
-                        });
+                ui.horizontal(|ui| {
+                    widgets::wordmark(ui);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        let mut go = None;
+                        for screen in [
+                            Screen::Ajustes,
+                            Screen::Registro,
+                            Screen::Mantenimiento,
+                            Screen::Partidas,
+                            Screen::Inicio,
+                        ] {
+                            let selected = self.screen == screen;
+                            let mut response =
+                                widgets::tab(ui, selected, screen.icon(), screen.label(), compact);
+                            if compact {
+                                response = response.on_hover_text(screen.label());
+                            }
+                            if response.clicked() {
+                                go = Some(screen);
+                            }
+                        }
+                        if let Some(screen) = go {
+                            self.go(screen);
+                        }
                     });
-                }
-                ui.add_space(18.0);
-                ui.separator();
-                ui.add_space(12.0);
-                ui.spacing_mut().item_spacing.y = 4.0;
-
-                for screen in [
-                    Screen::Inicio,
-                    Screen::Partidas,
-                    Screen::Mantenimiento,
-                    Screen::Registro,
-                    Screen::Ajustes,
-                ] {
-                    let selected = self.screen == screen;
-                    let response =
-                        widgets::nav_item(ui, selected, screen.icon(), screen.label(), compact)
-                            .on_hover_text(screen.label());
-                    if response.clicked() && !selected {
-                        self.screen = screen;
-                        self.save();
-                    }
-                }
+                });
             });
     }
 
     fn status_bar(&mut self, ctx: &egui::Context) {
-        if self.job.is_none() {
+        let Some(job) = &self.job else { return };
+        // En Inicio y Mantenimiento el trabajo ya está a la vista.
+        if matches!(self.screen, Screen::Inicio | Screen::Mantenimiento) || !job.is_running() {
             return;
         }
+        let title = job.title.clone();
+        let mut open = false;
         egui::TopBottomPanel::bottom("estado")
+            .show_separator_line(false)
             .frame(widgets::panel_frame(
-                theme::SIDEBAR,
-                egui::Margin::symmetric(14, 6),
+                egui::Color32::TRANSPARENT,
+                egui::Margin::symmetric(28, 12),
             ))
             .show(ctx, |ui| {
-                ui.add_space(1.0);
-                ui.horizontal(|ui| {
-                    if let Some(job) = &self.job {
-                        let running = job.is_running();
-                        let color = if running { theme::WARN } else { theme::MUTED };
-                        ui.label(RichText::new(if running { "◐" } else { "●" }).color(color));
-                        ui.label(RichText::new(&job.title).color(color));
-                        if !running {
-                            match job.finished_ok() {
-                                Some(true) => {
-                                    ui.label(RichText::new(i18n::tr("terminado")).color(theme::OK))
-                                }
-                                Some(false) => ui.label(
-                                    RichText::new(i18n::tr("con errores")).color(theme::FAIL),
-                                ),
-                                None => ui.label(""),
-                            };
-                        }
-                        if ui.button(i18n::tr("Ver")).clicked() {
-                            self.screen = Screen::Mantenimiento;
-                        }
-                    }
+                widgets::glass_with(ui, theme::GLASS, theme::STROKE, 12, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new().size(14.0).color(theme::ACCENT_HOVER));
+                        ui.label(theme::mid(&title, theme::NOTE + 0.5).color(theme::TEXT));
+                        ui.label(
+                            egui::RichText::new(format!("{:.0} %", self.queue_progress() * 100.0))
+                                .size(theme::NOTE)
+                                .color(theme::FAINT),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if widgets::text_link(ui, i18n::tr("Ver el progreso")).clicked() {
+                                open = true;
+                            }
+                        });
+                    });
                 });
-                ui.add_space(2.0);
             });
+        if open {
+            self.go(Screen::Inicio);
+        }
     }
 
     fn toasts(&self, ctx: &egui::Context) {
@@ -931,44 +1021,42 @@ impl App {
             return;
         }
         egui::Area::new(egui::Id::new("avisos"))
-            .anchor(Align2::RIGHT_TOP, egui::vec2(-16.0, 16.0))
+            .anchor(Align2::RIGHT_BOTTOM, egui::vec2(-24.0, -24.0))
             .interactable(false)
             .show(ctx, |ui| {
                 for toast in &self.toasts {
                     let color = if toast.error { theme::FAIL } else { theme::OK };
                     egui::Frame::new()
-                        .fill(theme::SURFACE_2)
-                        .stroke(egui::Stroke::new(1.0_f32, color.linear_multiply(0.6)))
-                        .corner_radius(egui::CornerRadius::same(theme::RADIUS))
-                        .inner_margin(egui::Margin::symmetric(14, 10))
-                        .shadow(egui::Shadow {
-                            offset: [0, 6],
-                            blur: 18,
-                            spread: 0,
-                            color: egui::Color32::from_black_alpha(150),
-                        })
+                        .fill(theme::POPUP)
+                        .stroke(egui::Stroke::new(1.0_f32, theme::STROKE))
+                        .corner_radius(egui::CornerRadius::same(16))
+                        .inner_margin(egui::Margin::symmetric(16, 12))
+                        .shadow(theme::shadow(8, 22, 160))
                         .show(ui, |ui| {
-                            ui.set_max_width(360.0);
-                            ui.horizontal(|ui| {
+                            ui.set_max_width(380.0);
+                            ui.horizontal_top(|ui| {
                                 ui.label(
                                     theme::icon(
                                         if toast.error {
-                                            theme::ICON_WARN
+                                            theme::ICON_ERROR
                                         } else {
                                             theme::ICON_CHECK
                                         },
-                                        15.0,
+                                        16.0,
                                     )
                                     .color(color),
                                 );
-                                ui.label(
-                                    RichText::new(&toast.text)
-                                        .size(theme::BODY)
-                                        .color(theme::TEXT),
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&toast.text)
+                                            .size(theme::NOTE + 0.5)
+                                            .color(theme::TEXT),
+                                    )
+                                    .wrap(),
                                 );
                             });
                         });
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
                 }
             });
     }
@@ -987,7 +1075,21 @@ fn detect_game(port_dir: &Path) -> Option<PathBuf> {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        crate::shot::tick(ctx);
         self.poll_updates();
+
+        // Fondo: negro con los dos brillos, detrás de todo.
+        let mood = self.mood();
+        if matches!(mood, widgets::Mood::Busy { .. }) {
+            // Los brillos derivan mientras hay trabajo; a ~20 fps basta.
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
+        widgets::backdrop(
+            &ctx.layer_painter(egui::LayerId::background()),
+            ctx.screen_rect(),
+            mood,
+            ctx.input(|i| i.time),
+        );
 
         // Trabajo terminado → avisar y seguir con la cola.
         if let Some(job) = &self.job {
@@ -1014,12 +1116,17 @@ impl eframe::App for App {
                         if patch_failed {
                             self.update_error = Some(
                                 "Un parche del launcher ya no aplica con el port oficial. \
-                                 Puedes actualizar sin parches; el fix de Series S no se aplicará."
+                                 Puedes actualizar sin parches; mientras tanto no tendrás \
+                                 la tecla configurable del menú del juego."
                                     .to_string(),
                             );
                         }
                     }
                     self.say(format!("{title}: terminó con errores"), true);
+                    if self.steps_total > 0 {
+                        self.failed_step =
+                            Some(self.steps_total.saturating_sub(self.queue.len() + 1));
+                    }
                     self.queue.clear();
                 }
                 self.refresh();
@@ -1050,19 +1157,33 @@ impl eframe::App for App {
             }
         }
         if !self.toasts.is_empty() {
-            ctx.request_repaint_after(Duration::from_millis(200));
+            // Repintar solo cuando caduque el próximo aviso.
+            let life = |t: &Toast| {
+                if t.error {
+                    Duration::from_secs(10)
+                } else {
+                    Duration::from_secs(5)
+                }
+            };
             let now = Instant::now();
-            self.toasts.retain(|t| {
-                now.duration_since(t.at)
-                    < if t.error {
-                        Duration::from_secs(10)
-                    } else {
-                        Duration::from_secs(4)
-                    }
-            });
+            self.toasts.retain(|t| now.duration_since(t.at) < life(t));
+            if let Some(next) = self.toasts.iter().map(|t| t.at + life(t)).min() {
+                ctx.request_repaint_after(next.saturating_duration_since(now));
+            }
         }
 
-        self.sidebar(ctx);
+        // Guardado diferido de ajustes.
+        if let Some(due) = self.save_due {
+            if Instant::now() >= due {
+                self.save_due = None;
+                self.save();
+                self.saved_at = Some(Instant::now());
+            } else {
+                ctx.request_repaint_after(due - Instant::now());
+            }
+        }
+
+        self.header(ctx);
         self.status_bar(ctx);
 
         if let Some(at) = self.close_at {
@@ -1075,30 +1196,34 @@ impl eframe::App for App {
 
         egui::CentralPanel::default()
             .frame(widgets::panel_frame(
-                theme::BG,
-                egui::Margin::symmetric(28, 20),
+                egui::Color32::TRANSPARENT,
+                egui::Margin {
+                    left: 0,
+                    right: 0,
+                    top: 8,
+                    bottom: 16,
+                },
             ))
-            .show(ctx, |ui| {
-                // Halos azules muy suaves en el fondo.
-                let area = ui.max_rect();
-                widgets::glow(
-                    ui.painter(),
-                    egui::pos2(area.right() - 60.0, area.top() - 40.0),
-                    area.width() * 0.55,
-                    theme::ACCENT.gamma_multiply(0.10),
-                );
-                widgets::glow(
-                    ui.painter(),
-                    egui::pos2(area.left() + 40.0, area.bottom() + 60.0),
-                    area.width() * 0.35,
-                    theme::ACCENT_LIGHT.gamma_multiply(0.05),
-                );
-                match self.screen {
-                    Screen::Inicio => self.screen_inicio(ui),
-                    Screen::Partidas => self.screen_partidas(ui),
-                    Screen::Mantenimiento => self.screen_mantenimiento(ui),
-                    Screen::Registro => self.screen_registro(ui),
-                    Screen::Ajustes => self.screen_ajustes(ui),
+            .show(ctx, |ui| match self.screen {
+                // Pantallas de lectura: columna centrada que se desplaza entera.
+                Screen::Inicio | Screen::Partidas | Screen::Ajustes => {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            widgets::centered(ui, 760.0, |ui| match self.screen {
+                                Screen::Inicio => self.screen_inicio(ui),
+                                Screen::Partidas => self.screen_partidas(ui),
+                                _ => self.screen_ajustes(ui),
+                            });
+                            ui.add_space(24.0);
+                        });
+                }
+                // Pantallas con registro: ocupan el alto y desplazan por dentro.
+                Screen::Mantenimiento => {
+                    widgets::centered(ui, 1000.0, |ui| self.screen_mantenimiento(ui));
+                }
+                Screen::Registro => {
+                    widgets::centered(ui, 1000.0, |ui| self.screen_registro(ui));
                 }
             });
 

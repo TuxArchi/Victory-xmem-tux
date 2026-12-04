@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T23:00:00Z",
+  "title": "Design System: VIctory Launcher",
+  "extensions": {
+    "colorMeta": {
+      "accent-lavender": {
+        "role": "primary",
+        "displayName": "Lavender Action"
+      },
+      "glow-violet": {
+        "role": "secondary",
+        "displayName": "Violet Glow"
+      },
+      "glow-teal": {
+        "role": "tertiary",
+        "displayName": "Teal Glow"
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Black Ground"
+      },
+      "glass": {
+        "role": "neutral",
+        "displayName": "Glass (white 8%)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The state heading on Inicio only."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Commits, paths, sizes, logs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sheet",
+        "value": "0 10px 30px rgba(0,0,0,0.47)",
+        "purpose": "The content sheet over the ground."
+      },
+      {
+        "name": "primary",
+        "value": "0 6px 18px rgba(0,0,0,0.43)",
+        "purpose": "The single primary action."
+      },
+      {
+        "name": "popup",
+        "value": "0 8px 22px rgba(0,0,0,0.59)",
+        "purpose": "Toasts, menus, combo popups."
+      }
+    ],
+    "motion": [
+      {
+        "name": "glow-drift",
+        "value": "sin(t*0.7), repaint every 50 ms",
+        "purpose": "Busy state only."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "icon-tabs",
+        "value": "860px"
+      },
+      {
+        "name": "stats-two-columns",
+        "value": "520px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill",
+      "kind": "button",
+      "description": "One per screen: Jugar, Instalar, Reintentar.",
+      "html": "<button class=\"ds-primary\">▶ Jugar</button>",
+      "css": ".ds-primary{background:#9c8cff;color:#140c33;font:600 17px Geist,sans-serif;height:54px;padding:0 30px;border:0;border-radius:999px}.ds-primary:hover{background:#b0a3ff}"
+    },
+    {
+      "name": "Quiet Pill",
+      "kind": "button",
+      "description": "Secondary actions on glass.",
+      "html": "<button class=\"ds-quiet\">Cambiar</button>",
+      "css": ".ds-quiet{background:rgba(255,255,255,.08);color:#f3f1fa;font:500 14.5px Geist,sans-serif;height:40px;padding:0 16px;border:1px solid rgba(255,255,255,.15);border-radius:999px}"
+    },
+    {
+      "name": "Tab",
+      "kind": "nav",
+      "description": "Header tab; selected is lavender-tinted pill.",
+      "html": "<a class=\"ds-tab on\">Inicio</a>",
+      "css": ".ds-tab{padding:8px 13px;border-radius:999px;color:#a39db8;font:500 13.5px Geist,sans-serif}.ds-tab.on{background:rgba(156,140,255,.16);border:1px solid rgba(156,140,255,.4);color:#f3f1fa}"
+    },
+    {
+      "name": "Step Chip",
+      "kind": "chip",
+      "description": "Install step state.",
+      "html": "<span class=\"ds-step\">Compilar</span>",
+      "css": ".ds-step{padding:5px 11px;border-radius:999px;font:600 13px Geist,sans-serif;color:#f3f1fa;background:rgba(156,140,255,.16);border:1px solid rgba(156,140,255,.4)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Friendly like the recompiler installer, in VIctory colors",
+    "overview": "Black ground with a violet and a teal glow driven by the port's state; glass panes; pill buttons with one lavender primary per screen; top pill tabs and a centered column.",
+    "keyCharacteristics": [
+      "State-driven corner glows",
+      "Glass panes with bright top edge",
+      "Lavender primary pill",
+      "Geist + Geist Mono",
+      "Switches, step chips"
+    ],
+    "rules": [
+      {
+        "name": "The Live Glow Rule",
+        "body": "The glows always reflect App::mood().",
+        "section": "colors"
+      },
+      {
+        "name": "One Primary",
+        "body": "One lavender pill per screen.",
+        "section": "components"
+      },
+      {
+        "name": "No-Kicker Rule",
+        "body": "No label above a heading.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Plain-language states and errors",
+      "Fold technical details"
+    ],
+    "donts": [
+      "No mascot",
+      "No nested glass",
+      "No side stripes",
+      "No checkboxes"
+    ]
+  }
+}

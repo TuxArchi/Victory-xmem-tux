@@ -12,6 +12,7 @@ use clap::Parser;
 use launcher_core::{config, deps, detect, dump, runner, version};
 
 mod job;
+mod shot;
 mod theme;
 mod ui;
 mod watch;

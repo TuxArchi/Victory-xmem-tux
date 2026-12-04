@@ -9,89 +9,137 @@ use launcher_core::i18n;
 
 impl App {
     pub(crate) fn screen_registro(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.heading(i18n::tr("Registro"));
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(i18n::tr("local/run/last.log"))
-                    .size(theme::NOTE)
-                    .color(theme::MUTED),
-            );
-            if ui
-                .button(format!("{} Refrescar", theme::ICON_REFRESH))
-                .clicked()
-            {
-                self.reload_log();
-            }
-            if ui.button(i18n::tr("Abrir carpeta")).clicked() {
-                super::mantenimiento::open_folder(&self.port_dir.join("local/run"));
-            }
-        });
-        ui.add_space(8.0);
+        widgets::page_header(
+            ui,
+            i18n::tr("Registro"),
+            i18n::tr("Lo que escribió el juego en la última partida (local/run/last.log)"),
+        );
 
-        ui.horizontal(|ui| {
-            ui.label(i18n::tr("Buscar:"));
-            let changed = ui
-                .add(egui::TextEdit::singleline(&mut self.log_filter).desired_width(260.0))
-                .changed();
-            let toggled = ui
-                .checkbox(&mut self.log_errors, i18n::tr("sólo errores"))
-                .changed();
-            if ui.button(i18n::tr("Copiar")).clicked() {
-                ui.ctx().copy_text(self.filtered_log());
-            }
-            if changed || toggled {
-                ui.ctx().request_repaint();
-            }
-        });
-        ui.add_space(6.0);
+        widgets::sheet_frame().show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.set_min_height(ui.available_height());
 
-        let text = self.filtered_log();
-        if text.is_empty() {
-            widgets::nota(
-                ui,
-                "No hay líneas que coincidan (o todavía no hay partida).",
-            );
-            return;
-        }
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                for line in text.lines() {
-                    let color = if is_error(line) {
-                        theme::FAIL
-                    } else {
-                        theme::TEXT
-                    };
-                    ui.label(
-                        RichText::new(line)
-                            .monospace()
-                            .size(theme::MONO)
-                            .color(color),
-                    );
-                }
+            ui.horizontal(|ui| {
+                ui.label(theme::icon(theme::ICON_SEARCH, 15.0).color(theme::FAINT));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.log_filter)
+                        .hint_text(i18n::tr("Buscar en el registro"))
+                        .desired_width(240.0),
+                );
+                widgets::switch(ui, &mut self.log_errors, i18n::tr("sólo errores"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if widgets::secondary(ui, i18n::tr("Abrir carpeta")).clicked() {
+                        super::mantenimiento::open_folder(&self.port_dir.join("local/run"));
+                    }
+                    if widgets::secondary(
+                        ui,
+                        &format!("{}  {}", theme::ICON_COPY, i18n::tr("Copiar")),
+                    )
+                    .clicked()
+                    {
+                        ui.ctx().copy_text(self.filtered_view().join("\n"));
+                    }
+                    if widgets::secondary(
+                        ui,
+                        &format!("{}  {}", theme::ICON_REFRESH, i18n::tr("Refrescar")),
+                    )
+                    .clicked()
+                    {
+                        self.reload_log();
+                    }
+                });
             });
+            ui.add_space(8.0);
+            widgets::hairline(ui);
+            ui.add_space(6.0);
+
+            let lines = self.filtered_view().len();
+            if lines == 0 {
+                ui.add_space(20.0);
+                if self.log_text.is_empty() {
+                    ui.label(theme::mid(
+                        i18n::tr("Todavía no hay registro"),
+                        theme::SECTION,
+                    ));
+                    widgets::nota(ui, i18n::tr("Aparecerá aquí después de jugar una vez."));
+                } else {
+                    widgets::nota(ui, i18n::tr("Ninguna línea coincide con la búsqueda."));
+                }
+                return;
+            }
+
+            // Solo se pintan las filas visibles: los registros tienen miles.
+            let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + 2.0;
+            egui::ScrollArea::both()
+                .auto_shrink([false, false])
+                .stick_to_bottom(true)
+                .show_rows(ui, row_h, lines, |ui, range| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for line in &self.log_view[range] {
+                        let color = if is_error(line) {
+                            theme::FAIL
+                        } else {
+                            theme::DIM
+                        };
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(line)
+                                    .monospace()
+                                    .size(theme::MONO)
+                                    .color(color),
+                            )
+                            .extend(),
+                        );
+                    }
+                });
+        });
     }
 
-    fn filtered_log(&self) -> String {
-        let needle = self.log_filter.trim().to_lowercase();
-        self.log_text
-            .lines()
-            .filter(|line| {
-                (needle.is_empty() || line.to_lowercase().contains(&needle))
-                    && (!self.log_errors || is_error(line))
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
-    fn reload_log(&mut self) {
-        let path = self.port_dir.join("local/run/last.log");
-        self.log_text = std::fs::read_to_string(&path).unwrap_or_default();
-        if self.log_text.is_empty() {
-            self.say("no hay registro todavía; juega una vez", true);
+    /// Líneas filtradas; se recalculan solo si cambia la búsqueda o el log.
+    fn filtered_view(&mut self) -> &Vec<String> {
+        let key = (self.log_filter.trim().to_lowercase(), self.log_errors);
+        if self.log_view_key.as_ref() != Some(&key) {
+            self.log_view = self
+                .log_text
+                .lines()
+                .filter(|line| {
+                    (key.0.is_empty() || line.to_lowercase().contains(&key.0))
+                        && (!key.1 || is_error(line))
+                })
+                .map(str::to_owned)
+                .collect();
+            self.log_view_key = Some(key);
         }
+        &self.log_view
     }
+
+    pub(crate) fn reload_log(&mut self) {
+        let path = self.port_dir.join("local/run/last.log");
+        let raw = std::fs::read_to_string(&path).unwrap_or_default();
+        self.log_text = strip_ansi(&raw);
+        self.log_view_key = None;
+    }
+}
+
+/// Quita las secuencias de color ANSI (`ESC [ … letra`).
+fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for c in chars.by_ref() {
+                    if c.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn is_error(line: &str) -> bool {
@@ -108,4 +156,17 @@ fn is_error(line: &str) -> bool {
     ]
     .iter()
     .any(|needle| line.contains(needle))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_ansi;
+
+    #[test]
+    fn ansi_colors_are_removed() {
+        assert_eq!(
+            strip_ansi("\u{1b}[32mstats:\u{1b}[0m frame fps=60"),
+            "stats: frame fps=60"
+        );
+    }
 }

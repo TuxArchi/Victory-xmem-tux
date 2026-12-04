@@ -141,4 +141,8 @@ cargo build --release --manifest-path launcher/Cargo.toml
 Basado en [VIctory-xmem](https://github.com/lobomfz/VIctory-xmem) y en la línea
 NVIDIA [VIctory-xmem-Nvidia](https://github.com/CrumbleCode/VIctory-xmem-Nvidia).
 
+Tipografía [Geist](https://github.com/vercel/geist-font) (SIL Open Font License,
+ver `launcher/victory-launcher/assets/fonts/GEIST-OFL.txt`) e iconos
+[Remix Icon](https://remixicon.com).
+
 GPL-3.0. Consulta [LICENSE](LICENSE).
