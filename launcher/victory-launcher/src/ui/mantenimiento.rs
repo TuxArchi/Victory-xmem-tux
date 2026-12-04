@@ -1,6 +1,6 @@
 //! Mantenimiento: instalar, dependencias, caché, FSR 4, actualizar y el log.
 
-use eframe::egui::{self, RichText};
+use eframe::egui;
 use std::path::Path;
 use std::process::Command;
 
@@ -29,7 +29,10 @@ impl App {
                     widgets::sheet_frame().show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         ui.set_min_height(ui.available_height());
+                        // Cada columna con su propio id: si no, comparten la
+                        // posición y el registro, al bajar solo, arrastra esta.
                         egui::ScrollArea::vertical()
+                            .id_salt("mantenimiento_acciones")
                             .auto_shrink([false, false])
                             .show(ui, |ui| self.actions(ui));
                     });
@@ -240,8 +243,10 @@ impl App {
         widgets::sheet_frame().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.set_min_height(ui.available_height());
-            ui.horizontal(|ui| {
-                match &self.job {
+            widgets::toolbar(
+                ui,
+                "mantenimiento_registro",
+                |ui| match &self.job {
                     Some(job) => {
                         ui.label(theme::mid(&job.title, theme::BODY + 0.5));
                         if job.is_running() {
@@ -264,8 +269,8 @@ impl App {
                             theme::BODY + 0.5,
                         ));
                     }
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                },
+                |ui| {
                     if let Some(job) = &self.job {
                         if widgets::secondary(
                             ui,
@@ -285,8 +290,8 @@ impl App {
                             job.cancel();
                         }
                     }
-                });
-            });
+                },
+            );
             ui.add_space(6.0);
             widgets::hairline(ui);
             ui.add_space(6.0);
@@ -297,24 +302,15 @@ impl App {
                 return;
             };
             let lines = job.tail(800);
-            let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + 2.0;
-            egui::ScrollArea::both()
-                .stick_to_bottom(true)
-                .auto_shrink([false, false])
-                .show_rows(ui, row_h, lines.len(), |ui, range| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    for line in &lines[range] {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(line)
-                                    .monospace()
-                                    .size(theme::MONO)
-                                    .color(theme::DIM),
-                            )
-                            .extend(),
-                        );
-                    }
-                });
+            widgets::mono_log(
+                ui,
+                egui::ScrollArea::both()
+                    .id_salt("mantenimiento_registro")
+                    .stick_to_bottom(true)
+                    .auto_shrink([false, false]),
+                &lines,
+                |_| theme::DIM,
+            );
         });
     }
 
