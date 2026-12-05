@@ -134,6 +134,10 @@ pub struct App {
     backend: String,
     auto_update: bool,
     menu_key: String,
+    /// Proton elegido; `None` deja que `env.sh` detecte el primero.
+    proton: Option<String>,
+    protons: Vec<detect::Proton>,
+    auto_proton: Option<PathBuf>,
     zrox_enabled: bool,
     zrox_key: String,
     selected: Option<(detect::Backend, detect::Gpu)>,
@@ -243,6 +247,12 @@ impl App {
         } else {
             "performance".to_string()
         };
+        let proton = if !settings.proton.is_empty() {
+            Some(settings.proton.clone())
+        } else {
+            // Conserva un PROTON escrito a mano antes de esta versión.
+            config::RunConf::load(&port_dir.join("run.conf")).get("PROTON")
+        };
 
         let mut app = Self {
             screen,
@@ -272,6 +282,9 @@ impl App {
             backend,
             auto_update: settings.auto_update,
             menu_key: settings.menu_key.clone(),
+            proton,
+            protons: detect::protons(),
+            auto_proton: detect::proton(),
             zrox_enabled: settings.zrox_enabled,
             zrox_key: settings.zrox_key.clone(),
             selected,
@@ -336,6 +349,8 @@ impl App {
         self.saves_at = None;
         self.missing = deps::missing();
         self.versions = Versions::read(&self.port_dir, self.game.as_deref());
+        self.protons = detect::protons();
+        self.auto_proton = detect::proton();
         self.port_outdated = self.selected.as_ref().is_some_and(|(kind, _)| {
             runner::looks_installed(&self.port_dir)
                 && !runner::same_repo(&self.port_dir, launcher_core::port::repo(*kind))
@@ -350,6 +365,10 @@ impl App {
         self.screen = screen;
         if screen == Screen::Registro {
             self.reload_log();
+        }
+        if screen == Screen::Ajustes {
+            self.protons = detect::protons();
+            self.auto_proton = detect::proton();
         }
         self.schedule_save();
     }
@@ -444,6 +463,7 @@ impl App {
         self.settings.backend = self.backend.clone();
         self.settings.auto_update = self.auto_update;
         self.settings.menu_key = self.menu_key.clone();
+        self.settings.proton = self.proton.clone().unwrap_or_default();
         self.settings.zrox_enabled = self.zrox_enabled;
         self.settings.zrox_key = self.zrox_key.clone();
         let _ = self.settings.save();
@@ -462,6 +482,7 @@ impl App {
                 let _ = config::apply_memory_profile(&self.port_dir, *kind, gpu);
             }
             let _ = config::set_menu_key(&self.port_dir, &self.menu_key);
+            let _ = config::set_proton(&self.port_dir, self.proton.as_deref().map(Path::new));
             let path = self.port_dir.join("run.conf");
             let mut conf = config::RunConf::load(&path);
             fsr::write_conf(

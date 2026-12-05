@@ -414,6 +414,89 @@ impl App {
                     }
                 });
 
+                widgets::section(ui, i18n::tr("Proton"), |ui| {
+                    widgets::setting_row(
+                        ui,
+                        "Proton",
+                        i18n::tr(
+                            "Wine/Proton con el que se ejecuta el port; Automático usa el primero que encuentra env.sh",
+                        ),
+                        |ui| {
+                            let mut proton = self.proton.clone().unwrap_or_default();
+                            ui.horizontal(|ui| {
+                                egui::ComboBox::from_id_salt("proton")
+                                    .selected_text(proton_label(&proton, &self.protons))
+                                    .width(280.0)
+                                    .show_ui(ui, |ui| {
+                                        if ui
+                                            .selectable_label(
+                                                proton.is_empty(),
+                                                i18n::tr("Automático (recomendado)"),
+                                            )
+                                            .clicked()
+                                        {
+                                            proton.clear();
+                                        }
+                                        for found in &self.protons {
+                                            let path = found.path.to_string_lossy().to_string();
+                                            if ui
+                                                .selectable_label(proton == path, &found.name)
+                                                .on_hover_text(&path)
+                                                .clicked()
+                                            {
+                                                proton = path;
+                                            }
+                                        }
+                                    });
+                                if widgets::secondary(ui, i18n::tr("Volver a detectar")).clicked() {
+                                    self.protons = detect::protons();
+                                    self.auto_proton = detect::proton();
+                                }
+                            });
+                            if proton != self.proton.clone().unwrap_or_default() {
+                                self.proton = if proton.trim().is_empty() {
+                                    None
+                                } else {
+                                    Some(proton)
+                                };
+                                changed = true;
+                            }
+                            if let Some(selected) = &self.proton {
+                                let path = std::path::Path::new(selected);
+                                let installed = path.join("files/bin/wine").is_file()
+                                    || path.join("files/bin/wine64").is_file();
+                                if !installed {
+                                    widgets::notice(
+                                        ui,
+                                        widgets::Kind::Warn,
+                                        i18n::tr(
+                                            "el Proton elegido ya no está instalado; elige otro o Automático",
+                                        ),
+                                    );
+                                } else {
+                                    ui.label(
+                                        RichText::new(selected)
+                                            .size(theme::NOTE)
+                                            .color(theme::FAINT),
+                                    );
+                                }
+                            } else if let Some(auto) = &self.auto_proton {
+                                ui.label(
+                                    RichText::new(auto.display().to_string())
+                                        .size(theme::NOTE)
+                                        .color(theme::FAINT),
+                                );
+                            } else {
+                                widgets::notice(
+                                    ui,
+                                    widgets::Kind::Warn,
+                                    i18n::tr("no se encontró ningún Proton instalado"),
+                                );
+                            }
+                        },
+                    );
+                });
+
                 widgets::section(ui, i18n::tr("Comportamiento"), |ui| {
                     widgets::setting_row(
                         ui,
@@ -851,6 +934,7 @@ impl App {
         self.auto_prepare = true;
         self.pipeline_progress = true;
         self.menu_key = "F1".to_string();
+        self.proton = None;
         self.capturing_menu_key = false;
         self.capturing_zrox_key = false;
         self.zrox_enabled = false;
@@ -861,6 +945,22 @@ impl App {
         self.save();
         self.say("valores restaurados", false);
     }
+}
+
+fn proton_label(proton: &str, protons: &[detect::Proton]) -> String {
+    if proton.is_empty() {
+        return i18n::tr("Automático (recomendado)").to_string();
+    }
+    protons
+        .iter()
+        .find(|found| found.path.to_string_lossy() == proton)
+        .map(|found| found.name.clone())
+        .or_else(|| {
+            std::path::Path::new(proton)
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+        })
+        .unwrap_or_else(|| proton.to_string())
 }
 
 fn output_label(value: &str) -> &'static str {

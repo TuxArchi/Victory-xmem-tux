@@ -544,6 +544,125 @@ pub fn proton() -> Option<PathBuf> {
         .find(|p| p.join("files/bin/wine").is_file())
 }
 
+/// Proton/GE-Proton instalado que puede usar el port.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proton {
+    /// Nombre de la carpeta (`GE-Proton9-20`, `Proton - Experimental`…).
+    pub name: String,
+    pub path: PathBuf,
+}
+
+/// Proton/GE-Proton instalados que puede usar `env.sh`.
+///
+/// Mira las carpetas estándar de Steam, las bibliotecas de `libraryfolders.vdf`
+/// y `STEAM_EXTRA_COMPAT_TOOLS_PATHS`. Solo comprueba que exista
+/// `files/bin/wine`; no ejecuta nada.
+pub fn protons() -> Vec<Proton> {
+    let mut roots = Vec::new();
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        for steam in [
+            home.join(".local/share/Steam"),
+            home.join(".steam/steam"),
+            home.join(".steam/root"),
+            home.join(".var/app/com.valvesoftware.Steam/data/Steam"),
+            home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        ] {
+            add_steam_roots(&steam, &mut roots);
+        }
+    }
+    add_steam_roots(Path::new("/usr/share/steam"), &mut roots);
+    if let Some(extra) = std::env::var_os("STEAM_EXTRA_COMPAT_TOOLS_PATHS") {
+        roots.extend(std::env::split_paths(&extra));
+    }
+    protons_in(&roots)
+}
+
+fn add_steam_roots(steam: &Path, roots: &mut Vec<PathBuf>) {
+    roots.push(steam.join("compatibilitytools.d"));
+    roots.push(steam.join("steamapps/common"));
+    let libraries = steam.join("steamapps/libraryfolders.vdf");
+    if let Ok(text) = std::fs::read_to_string(libraries) {
+        for library in library_paths(&text) {
+            let library = PathBuf::from(library);
+            roots.push(library.join("compatibilitytools.d"));
+            roots.push(library.join("steamapps/common"));
+        }
+    }
+}
+
+fn protons_in(roots: &[PathBuf]) -> Vec<Proton> {
+    let mut found = Vec::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !is_proton_dir(&path) {
+                continue;
+            }
+            let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_string()) else {
+                continue;
+            };
+            found.push(Proton { name, path });
+        }
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|proton| {
+        let key = std::fs::canonicalize(&proton.path).unwrap_or_else(|_| proton.path.clone());
+        seen.insert(key)
+    });
+    found.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    found
+}
+
+fn is_proton_dir(path: &Path) -> bool {
+    path.is_dir()
+        && (path.join("files/bin/wine").is_file() || path.join("files/bin/wine64").is_file())
+}
+
+/// Rutas de las bibliotecas de Steam declaradas en `libraryfolders.vdf`.
+fn library_paths(text: &str) -> Vec<String> {
+    let mut paths = Vec::new();
+    for line in text.lines() {
+        let tokens = quoted_tokens(line);
+        if let Some(i) = tokens.iter().position(|token| *token == "path") {
+            if let Some(path) = tokens.get(i + 1) {
+                if path.starts_with('/') {
+                    paths.push((*path).to_string());
+                }
+            }
+        } else if tokens.len() >= 2
+            && tokens[0].chars().all(|c| c.is_ascii_digit())
+            && tokens[1].starts_with('/')
+        {
+            // Formato antiguo: `"1" "/ruta/a/SteamLibrary"`.
+            paths.push(tokens[1].to_string());
+        }
+    }
+    paths
+}
+
+fn quoted_tokens(line: &str) -> Vec<&str> {
+    let mut tokens = Vec::new();
+    let mut rest = line;
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('"') else {
+            break;
+        };
+        tokens.push(&after[..end]);
+        rest = &after[end + 1..];
+    }
+    tokens
+}
+
 pub fn wine_in_path() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
@@ -992,6 +1111,60 @@ mod tests {
             bar1_mb: None,
         };
         assert!(choose(&[intel], "auto").is_err());
+    }
+
+    #[test]
+    fn reads_steam_library_paths() {
+        let vdf = r#"
+"libraryfolders"
+{
+    "0"
+    {
+        "path"      "/home/archi/.local/share/Steam"
+        "label"     ""
+    }
+    "1" "/mnt/juegos/SteamLibrary"
+}
+"#;
+        assert_eq!(
+            library_paths(vdf),
+            vec![
+                "/home/archi/.local/share/Steam".to_string(),
+                "/mnt/juegos/SteamLibrary".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_proton_builds_in_all_roots() {
+        let dir = std::env::temp_dir().join(format!("victory-protons-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let tools = dir.join("compatibilitytools.d");
+        let common = dir.join("library/steamapps/common");
+
+        for proton in [
+            tools.join("GE-Proton9-20"),
+            common.join("Proton - Experimental"),
+            common.join("Proton 11.0"),
+            common.join("No es Proton"),
+        ] {
+            std::fs::create_dir_all(proton.join("files/bin")).unwrap();
+        }
+        for proton in [
+            tools.join("GE-Proton9-20"),
+            common.join("Proton - Experimental"),
+            common.join("Proton 11.0"),
+        ] {
+            std::fs::write(proton.join("files/bin/wine"), "").unwrap();
+        }
+
+        let found = protons_in(&[tools, common]);
+        let names: Vec<&str> = found.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["GE-Proton9-20", "Proton - Experimental", "Proton 11.0"]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

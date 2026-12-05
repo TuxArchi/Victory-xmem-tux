@@ -19,6 +19,7 @@ pub const MANAGED: &[&str] = &[
     "VICTORY_BVH_BUILDER",
     "VICTORY_GPU",
     "VICTORY_MENU_KEY",
+    "PROTON",
 ];
 
 impl RunConf {
@@ -203,6 +204,18 @@ pub fn set_menu_key(port_dir: &Path, key: &str) -> std::io::Result<()> {
     let path = port_dir.join("run.conf");
     let mut conf = RunConf::load(&path);
     conf.set("VICTORY_MENU_KEY", key.trim());
+    conf.save(&path)
+}
+
+/// Fija el Proton/GE-Proton con el que arranca el port (`PROTON`), o lo quita
+/// para que `env.sh` lo detecte solo.
+pub fn set_proton(port_dir: &Path, proton: Option<&Path>) -> std::io::Result<()> {
+    let path = port_dir.join("run.conf");
+    let mut conf = RunConf::load(&path);
+    match proton {
+        Some(proton) => conf.set("PROTON", &proton.to_string_lossy()),
+        None => conf.remove("PROTON"),
+    }
     conf.save(&path)
 }
 
@@ -476,6 +489,29 @@ mod tests {
         .unwrap();
         let conf = RunConf::load(&path);
         assert_eq!(conf.get("VICTORY_MENU_KEY").as_deref(), Some("F2"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn proton_is_written_and_can_be_cleared() {
+        let dir = std::env::temp_dir().join(format!("victory-proton-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let proton = Path::new("/home/archi/Proton GE/GE-Proton9-20");
+
+        set_proton(&dir, Some(proton)).unwrap();
+        let path = dir.join("run.conf");
+        let conf = RunConf::load(&path);
+        assert_eq!(
+            conf.get("PROTON").as_deref(),
+            Some(proton.to_str().unwrap())
+        );
+        assert!(conf
+            .render()
+            .contains("PROTON=\"/home/archi/Proton GE/GE-Proton9-20\""));
+
+        set_proton(&dir, None).unwrap();
+        assert_eq!(RunConf::load(&path).get("PROTON"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

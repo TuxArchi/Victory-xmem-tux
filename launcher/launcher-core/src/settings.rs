@@ -54,6 +54,9 @@ pub struct Settings {
     /// Tecla que abre el menú de ajustes del juego (`VICTORY_MENU_KEY`).
     #[serde(default = "default_menu_key")]
     pub menu_key: String,
+    /// Proton/GE-Proton elegido (`PROTON` en `run.conf`); vacío = automático.
+    #[serde(default)]
+    pub proton: String,
     /// Menú mod Z-ROX: se inyecta al arrancar el juego.
     #[serde(default)]
     pub zrox_enabled: bool,
@@ -116,6 +119,7 @@ impl Default for Settings {
             backend: default_backend(),
             auto_update: true,
             menu_key: default_menu_key(),
+            proton: String::new(),
             zrox_enabled: false,
             zrox_key: default_zrox_key(),
             zoom: 1.0,

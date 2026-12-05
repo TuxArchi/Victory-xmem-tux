@@ -187,6 +187,20 @@ const EN: &[(&str, &str)] = &[
     ("GPU", "GPU"),
     ("RAM", "RAM"),
     ("Runtime", "Runtime"),
+    (
+        "Wine/Proton con el que se ejecuta el port; Automático usa el primero que encuentra env.sh",
+        "Wine/Proton used to run the port; Automatic uses the first one env.sh finds",
+    ),
+    ("Automático (recomendado)", "Automatic (recommended)"),
+    ("Volver a detectar", "Detect again"),
+    (
+        "el Proton elegido ya no está instalado; elige otro o Automático",
+        "the chosen Proton is no longer installed; pick another one or Automatic",
+    ),
+    (
+        "no se encontró ningún Proton instalado",
+        "no installed Proton was found",
+    ),
     ("systemd --user", "systemd --user"),
     ("Namespaces de usuario", "User namespaces"),
     ("polkit", "polkit"),
