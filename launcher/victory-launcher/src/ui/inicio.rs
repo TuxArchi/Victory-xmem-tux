@@ -379,26 +379,16 @@ impl App {
             });
             if self.details_open {
                 ui.add_space(6.0);
-                let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + 2.0;
-                egui::ScrollArea::both()
-                    .id_salt("detalles_tecnicos")
-                    .max_height(220.0)
-                    .stick_to_bottom(true)
-                    .auto_shrink([false, true])
-                    .show_rows(ui, row_h, lines.len(), |ui, range| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        for line in &lines[range] {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(line)
-                                        .monospace()
-                                        .size(theme::MONO)
-                                        .color(theme::DIM),
-                                )
-                                .extend(),
-                            );
-                        }
-                    });
+                widgets::mono_log(
+                    ui,
+                    egui::ScrollArea::both()
+                        .id_salt("detalles_tecnicos")
+                        .max_height(220.0)
+                        .stick_to_bottom(true)
+                        .auto_shrink([false, true]),
+                    &lines,
+                    |_| theme::DIM,
+                );
             }
         });
         if toggle {
